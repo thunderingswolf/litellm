@@ -6,7 +6,7 @@ set -e
 
 # ==================== 配置区域 ====================
 # 只需修改这一行即可重新构建不同标签的镜像
-IMAGE_NAME="docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260602"
+IMAGE_NAME="docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260603-credential-name-v3"
 
 # 可选配置
 DOCKERFILE="./Dockerfile"
@@ -134,9 +134,14 @@ main() {
                 echo "用法: $0 [选项]"
                 echo ""
                 echo "选项:"
-                echo "  --no-cache    禁用缓存，强制重新构建所有层"
+                echo "  --no-cache    禁用缓存，强制重新构建所有层（仅依赖变更时使用，约10分钟）"
                 echo "  --cleanup     清理旧镜像"
                 echo "  --help, -h    显示帮助信息"
+                echo ""
+                echo "缓存策略:"
+                echo "  - 仅修改源码（前端/后端）：使用缓存，约4秒（推荐）"
+                echo "  - 修改依赖（pyproject.toml/uv.lock）：使用 --no-cache，约10分钟"
+                echo "  - Dockerfile已优化缓存层，无需拆分镜像"
                 echo ""
                 echo "配置:"
                 echo "  编辑脚本中的 IMAGE_NAME 变量来指定镜像名称"

@@ -1776,6 +1776,19 @@ async def add_litellm_data_to_request(  # noqa: PLR0915
 
     # Team/Project credential overrides from model_config
     # Placed after the debug log to avoid leaking credential secrets in logs
+    
+    # === TEMPORARY DEBUG LOGGING ===
+    verbose_proxy_logger.warning(
+        "[DEBUG CREDENTIAL OVERRIDE] "
+        "team_metadata.model_config=%s, "
+        "project_metadata.model_config=%s, "
+        "model=%s",
+        user_api_key_dict.team_metadata.get('model_config') if user_api_key_dict.team_metadata else None,
+        user_api_key_dict.project_metadata.get('model_config') if user_api_key_dict.project_metadata else None,
+        data.get('model'),
+    )
+    # === END TEMPORARY DEBUG ===
+    
     _apply_credential_overrides_from_model_config(
         data=data,
         user_api_key_dict=user_api_key_dict,
@@ -1931,14 +1944,17 @@ def _apply_credential_overrides_from_model_config(
     """
     # Feature flag gate — disabled by default, opt in with litellm.enable_model_config_credential_overrides = True
     if not litellm.enable_model_config_credential_overrides:
+        verbose_proxy_logger.warning("[DEBUG] Feature flag is False, returning early")
         return
 
     # Respect clientside credentials — highest precedence
     if data.get("api_base") is not None or data.get("api_key") is not None:
+        verbose_proxy_logger.warning("[DEBUG] Client credentials exist, returning early")
         return
 
     model_name = data.get("model")
     if not model_name:
+        verbose_proxy_logger.warning("[DEBUG] No model name, returning early")
         return
 
     project_metadata = user_api_key_dict.project_metadata or {}
@@ -1948,7 +1964,10 @@ def _apply_credential_overrides_from_model_config(
     team_model_config = team_metadata.get("model_config")
 
     if not project_model_config and not team_model_config:
+        verbose_proxy_logger.warning("[DEBUG] No model_config in team/project metadata, returning early")
         return
+    
+    verbose_proxy_logger.warning("[DEBUG] Continuing with credential resolution...")
 
     # Extract provider hint from model name (e.g. "azure/gpt-4" -> "azure").
     # When the user-facing name has no provider prefix, fall back to the
@@ -1972,7 +1991,14 @@ def _apply_credential_overrides_from_model_config(
         provider=provider,
     )
 
+    verbose_proxy_logger.warning(
+        "[DEBUG] Resolved credential_name=%s, provider=%s",
+        credential_name,
+        provider,
+    )
+
     if not credential_name:
+        verbose_proxy_logger.warning("[DEBUG] No credential found, returning early")
         return
 
     credential_values = CredentialAccessor.get_credential_values(credential_name)
@@ -1988,6 +2014,17 @@ def _apply_credential_overrides_from_model_config(
     for key in ("api_base", "api_key", "api_version"):
         if key in credential_values and key not in data:
             data[key] = credential_values[key]
+
+    # Store credential_name in metadata for observability (Request Logs UI)
+    if "metadata" not in data:
+        data["metadata"] = {}
+    data["metadata"]["credential_name"] = credential_name
+    
+    verbose_proxy_logger.warning(
+        "[DEBUG] Written credential_name=%s to metadata, data.metadata=%s",
+        credential_name,
+        data.get("metadata"),
+    )
 
     _safe_model = str(model_name).replace("\n", "").replace("\r", "")
     _safe_cred = str(credential_name).replace("\n", "").replace("\r", "")

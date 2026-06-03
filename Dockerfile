@@ -47,8 +47,15 @@ RUN uv sync --frozen --no-install-project --no-install-workspace --no-default-gr
 # Copy full source tree
 COPY . .
 
-# Build Admin UI before final sync
-RUN sed -i 's/\r$//' docker/build_admin_ui.sh && chmod +x docker/build_admin_ui.sh && ./docker/build_admin_ui.sh
+# Build Admin UI (always rebuild to ensure latest frontend code)
+RUN cd ui/litellm-dashboard && \
+    chmod +x ./build_ui.sh && \
+    npm install && \
+    npm run build && \
+    rm -rf ../../litellm/proxy/_experimental/out/* && \
+    cp -r ./out/* ../../litellm/proxy/_experimental/out/ && \
+    rm -rf ./out && \
+    cd ../..
 
 # Install project and workspace packages (fast - deps already cached)
 RUN uv sync --frozen --no-default-groups --no-editable \
