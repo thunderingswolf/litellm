@@ -426,6 +426,26 @@ class OpenAIGPTConfig(BaseLLMModelInfo, BaseConfig):
                 )
         return messages, tools
 
+    def _parse_model_name(self, model: str) -> str:
+        """
+        Parse model name with custom format: key1|||auto
+        
+        Rule:
+        - If model contains '|||', extract the part after '|||' as the real model name
+        - If model does not contain '|||', return the original model name unchanged
+        
+        Example:
+        - "key1|||auto" -> "auto"
+        - "key2|||gpt-4-turbo" -> "gpt-4-turbo"
+        - "gpt-4" -> "gpt-4" (no change)
+        """
+        if "|||" in model:
+            # Extract the part after '|||'
+            parts = model.split("|||", 1)
+            if len(parts) == 2 and parts[1]:
+                return parts[1]
+        return model
+
     def transform_request(
         self,
         model: str,
@@ -440,6 +460,9 @@ class OpenAIGPTConfig(BaseLLMModelInfo, BaseConfig):
         Returns:
             dict: The transformed request. Sent as the body of the API call.
         """
+        # Parse model name to extract real model from custom format (key1|||auto)
+        model = self._parse_model_name(model)
+        
         messages = self._transform_messages(messages=messages, model=model)
         messages, tools = self.remove_cache_control_flag_from_messages_and_tools(
             model=model, messages=messages, tools=optional_params.get("tools", [])
@@ -463,6 +486,9 @@ class OpenAIGPTConfig(BaseLLMModelInfo, BaseConfig):
         litellm_params: dict,
         headers: dict,
     ) -> dict:
+        # Parse model name to extract real model from custom format (key1|||auto)
+        model = self._parse_model_name(model)
+        
         transformed_messages = await self._transform_messages(
             messages=messages, model=model, is_async=True
         )

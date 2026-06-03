@@ -350,6 +350,7 @@ async def update_credential(
                 break
 
         if existing_in_memory is not None:
+            # Update existing in-memory credential
             in_memory_values = dict(existing_in_memory.credential_values or {})
             if credential.credential_values:
                 in_memory_values.update(credential.credential_values)
@@ -369,6 +370,11 @@ async def update_credential(
                     if c.credential_name != credential_name
                 ]
             CredentialAccessor.upsert_credentials([updated_in_memory])
+        else:
+            # Credential not in memory (e.g., proxy restarted) - restore from DB values
+            # This ensures credentials are available after proxy restart without
+            # requiring manual recreation through the UI
+            CredentialAccessor.upsert_credentials([merged_credential])
 
         return {"success": True, "message": "Credential updated successfully"}
     except Exception as e:
