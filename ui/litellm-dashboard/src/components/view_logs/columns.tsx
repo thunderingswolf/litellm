@@ -349,6 +349,15 @@ export const createColumns = (sortProps?: LogsSortProps): ColumnDef<LogEntry>[] 
     ),
   },
   {
+    header: "Source IP",
+    accessorKey: "requester_ip_address",
+    cell: (info: any) => (
+      <Tooltip title={String(info.getValue() || "-")}>
+        <span className="max-w-[15ch] truncate block">{String(info.getValue() || "-")}</span>
+      </Tooltip>
+    ),
+  },
+  {
     header: sortProps
       ? () => (
           <SortableHeader

@@ -6,7 +6,7 @@ set -e
 
 # ==================== 配置区域 ====================
 # 只需修改这一行即可重新构建不同标签的镜像
-IMAGE_NAME="docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260603-credential-name-v3"
+IMAGE_NAME="docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260604"
 
 # 可选配置
 DOCKERFILE="./Dockerfile"
