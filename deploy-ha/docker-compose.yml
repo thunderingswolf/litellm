@@ -1,0 +1,82 @@
+services:
+  haproxy:
+    image: docker.tsaas.tdev/tschub/haproxy:3.3.10
+    container_name: litellm_haproxy
+    network_mode: host
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./haproxy/certs:/usr/local/etc/haproxy/certs:ro
+    depends_on:
+      litellm:
+        condition: service_healthy
+    restart: always
+    extra_hosts:
+      - "litellm.internal:172.19.0.200"
+
+  litellm:
+    image: docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260604
+    volumes:
+     - ./proxy_server_config.yaml:/app/config.yaml
+    command:
+     - "--config=/app/config.yaml"
+    environment:
+      DATABASE_URL: "postgresql://llmproxy:talent9090@db:5432/litellm"
+      LITELLM_ENABLE_MODEL_CONFIG_CREDENTIAL_OVERRIDES: "true"
+    env_file:
+      - .env
+    depends_on:
+      - db
+    restart: always
+    # 不暴露端口到宿主机，仅通过 Docker 内部网络与 HAProxy 通信
+    networks:
+      default:
+        ipv4_address: 172.19.0.200
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  db:
+    image: docker.tsaas.tdev/tschub/postgres:16
+    restart: always
+    container_name: litellm_db
+    environment:
+      POSTGRES_DB: litellm
+      POSTGRES_USER: llmproxy
+      POSTGRES_PASSWORD: "talent9090"
+    # 不暴露端口到宿主机，仅通过内部网络与 litellm 通信
+    volumes:
+      - ./postgres/data:/var/lib/postgresql/data # Persists Postgres data across container restarts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d litellm -U llmproxy"]
+      interval: 1s
+      timeout: 5s
+      retries: 10
+
+  prometheus:
+    image: docker.tsaas.tdev/tschub/prom/prometheus:v3.11.3
+    user: "0:0"
+    volumes:
+      - ./prometheus/data:/prometheus
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    # 不暴露端口到宿主机，仅通过内部网络抓取指标
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    restart: always
+
+# 定义网络配置
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.19.0.0/16
+          gateway: 172.19.0.1
+
+
