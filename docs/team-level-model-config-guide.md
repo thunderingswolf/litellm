@@ -10,7 +10,82 @@ Team-Level Model Config（Team 级别的模型配置）
 
 通过 Team 级别的 `model_config` 配置，实现不同 Team 使用不同的 LLM Credential（API Key），而无需为每个 Team 创建独立的 deployment。
 
-### 1.3 架构设计
+### 1.3 总体思路
+
+#### 1.3.1 为什么需要这个方案
+
+在传统 LiteLLM 代理模式中，每个 deployment 只能绑定一组固定的 `api_key` 和 `api_base`。如果 Team A 和 Team B 需要使用不同的大模型供应商 Key，通常的做法是：
+
+- **方案 A**：为每个 Team 创建独立的 deployment（如 `auto-team-a`、`auto-team-b`）
+- **方案 B**：所有 Team 共用同一个 Key，在供应商侧无法区分调用方
+
+方案 A 的缺陷是部署爆炸（N 个 Team × M 个模型 = N×M 个 deployment），维护成本高；方案 B 的缺陷是无法实现调用隔离、成本拆分和权限管控。
+
+本方案的核心思想是**"路由与凭证分离"**：
+- **Deployment（路由层）**：只定义模型名称和供应商类型，不绑定具体凭证
+- **Credential（凭证层）**：集中管理各供应商的 API Key 和 Base URL
+- **Team（隔离层）**：通过 `model_config` 声明本 Team 使用哪个 Credential
+- **Key（访问层）**：用户拿到的虚拟 Key 关联到特定 Team，从而间接使用 Team 指定的 Credential
+
+这样，1 个 Deployment + N 个 Credential 即可服务 N 个 Team，极大简化运维。
+
+#### 1.3.2 核心设计原则
+
+1. **单 deployment 多租户**：所有 Team 共享同一个 `model_name`（如 `auto`），由 Team 配置决定实际调用哪个供应商 Key
+2. **运行时动态覆盖**：Credential 在请求处理阶段（pre-call）动态注入，不影响 deployment 的静态配置
+3. **Team 级隔离**：不同 Team 的 Key 即使请求同一个 `model_name`，也会被路由到不同的供应商 Key，实现物理隔离
+4. **内存加速**：Credential 加载到进程内存，避免每次请求查库，保证性能
+
+#### 1.3.3 完整数据流
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                              用户请求                                    │
+│  Authorization: Bearer sk-xxx (LiteLLM 虚拟 Key)                         │
+│  { "model": "auto", "messages": [...] }                                 │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  ① Proxy 认证层：验证虚拟 Key，解析出 team_id、team_metadata              │
+│     → 得到 user_api_key_dict.team_id = "team-a"                         │
+│     → 得到 user_api_key_dict.team_metadata.model_config                  │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  ② Pre-Call 处理层：读取 Team 的 model_config                            │
+│     → 解析出 "litellm_credentials": "tencent-cred-1"                    │
+│     → 从 litellm.credential_list 查找该 credential 的值                  │
+│     → 注入 api_key、api_base 到请求数据中                                │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  ③ Router 路由层：根据 model_name 匹配 deployment                        │
+│     → 匹配到 deployment "auto"（OpenAI 兼容协议）                        │
+│     → 使用步骤②注入的 credential 调用供应商 API                          │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  ④ 供应商 API：腾讯 Token Hub（或其他兼容 OpenAI 协议的供应商）           │
+│     → 收到的是 Team A 的真实 API Key，请求被正确计费                     │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+#### 1.3.4 与传统方案的对比
+
+| 维度 | 传统方案（每 Team 独立 Deployment） | 本方案（Team-Level Model Config） |
+|------|-----------------------------------|----------------------------------|
+| Deployment 数量 | N 个 Team × M 个模型 | 1 个（或按模型种类） |
+| 新增 Team 成本 | 需要新建 deployment + key | 只需创建 Team + Credential + Key |
+| 供应商 Key 变更 | 需修改 deployment 配置 | 只需更新 Credential，所有关联 Team 自动生效 |
+| 模型扩展 | 每新增模型需为每个 Team 创建 deployment | 新增 deployment 一次，所有 Team 自动可用 |
+| 隔离性 | 强（物理隔离） | 强（运行时动态隔离，效果等价） |
+| 性能 | 正常 | 正常（Credential 缓存在内存） |
+
+### 1.4 架构设计（精简版）
 
 ```
 用户请求（Team A Key）
@@ -37,45 +112,128 @@ LiteLLM Proxy 认证 → 识别 Team A
 - [x] LiteLLM Proxy 已部署（Docker Compose）
 - [x] PostgreSQL 数据库已运行
 - [x] HAProxy 反向代理已配置（HTTPS 端口 18443）
-- [x] Master Key 已配置（`talent@798`）
+- [x] Master Key 已配置（`***`）
 
-### 2.2 环境变量
+### 2.2 必须配置项
 
-在 `proxy_server_config.yaml` 中必须配置：
+在 `docker-compose.yml` 的 `litellm` 服务中，必须配置以下环境变量：
 
 ```yaml
-litellm_settings:
-  enable_model_config_credential_overrides: true  # ⚠️ 必须启用
+services:
+  litellm:
+    environment:
+      LITELLM_ENABLE_MODEL_CONFIG_CREDENTIAL_OVERRIDES: "true"  # ⚠️ 必须启用
 ```
 
-**注意**：此配置项不会从环境变量自动读取，必须在配置文件中显式声明。
+**注意**：此配置通过环境变量生效，不需要在 `proxy_server_config.yaml` 中重复声明。修改 `docker-compose.yml` 后，需执行 `docker-compose up -d` 使配置生效。
+
+### 2.3 配置顺序速查单
+
+按以下顺序执行，**切勿颠倒**：
+
+1. **创建 Credential**（凭证层）— 先定义好供应商 Key，后续 Team metadata 才能引用
+2. **创建 Deployment**（路由层）— 定义模型名和供应商协议，后续 Team 才能精确指定可访问的模型
+3. **创建 Team + 配置 metadata**（隔离层）— 引用已存在的 Credential，并指定可访问的 Deployment
+4. **创建 LiteLLM Key**（访问层）— 关联到 Team，用户凭此访问
+
+> **为什么是这个顺序？**  
+> - **Credential 在最前**：Team 的 `model_config` 中 `litellm_credentials` 需要引用 Credential 名称，先创建避免手写拼写错误。
+> - **Deployment 在 Team 之前**：Team 的 **Models** 字段需要指定可访问的 Deployment，只有 Deployment 先创建，才能在 UI 中直接选择（如 `auto`），实现精准控制。
+> - **Team 在 Key 之前**：Key 必须关联到已存在的 Team。
 
 ---
 
 ## 三、配置步骤
 
-### 3.1 创建 Team（完整 UI 操作）
+### 3.1 创建 LLM Credential（完整 UI 操作）
 
-#### 3.1.1 打开 Teams 管理页面
+#### 3.1.1 打开 Credentials 管理页面
 
 1. 打开浏览器访问 LiteLLM Dashboard：`https://localhost:18443/ui`
-2. 使用 Master Key 登录：`talent@798`
-3. 在左侧导航栏点击 **Teams**
+2. 使用 Master Key 登录：`***`
+3. 在左侧导航栏点击 **LLM Credentials**（或 **Credentials**）
+4. 页面显示当前所有已配置的 Credential 列表
 
-#### 3.1.2 创建 Team A
+#### 3.1.2 创建 Credential 1（Team A）
+
+1. 点击页面右上角的 **Create Credential** 按钮
+2. 填写表单：
+   - **Credential Name**：`tencent-cred-1`
+   - **API Base**：`https://tokenhub.tencentmaas.com/plan/v3`
+   - **API Key**：`sk-***`
+   - **Provider**：选择或输入 `OpenAI-Compatible Endpoints`
+3. 点击 **Create** 保存
+
+**验证**：创建成功后，页面上会显示新创建的 Credential，API Key 会被部分隐藏显示（如 `sk****XE`）。
+
+#### 3.1.3 创建 Credential 2（Team B）
+
+1. 再次点击 **Create Credential**
+2. 填写表单：
+   - **Credential Name**：`tencent-cred-2`
+   - **API Base**：`https://tokenhub.tencentmaas.com/plan/v3`
+   - **API Key**：`sk-tp-***`
+   - **Provider**：`OpenAI-Compatible Endpoints`
+3. 点击 **Create** 保存
+
+**⚠️ 注意事项**：
+- Credential Name 必须唯一，且与后续 Team metadata 中的 `litellm_credentials` 值完全一致
+- API Base 不要带末尾斜杠（正确：`/plan/v3`，错误：`/plan/v3/`）
+- API Key 必须完整复制，不要有空格或换行
+
+---
+
+### 3.2 创建 Deployment（完整 UI 操作）
+
+#### 3.2.1 打开 Models 管理页面
+
+1. 在左侧导航栏点击 **Models**
+2. 页面显示当前所有已部署的 Model 列表
+
+#### 3.2.2 创建 Deployment
+
+1. 点击页面右上角的 **Add Model** 按钮
+2. 填写表单：
+   - **Provider**：选择 `OpenAI-Compatible Endpoints`
+   - **LiteLLM Model Names**：选择Custom Model Name，下面输入框输入`auto`（这是发送给目标厂商使用的模型名，对应厂商提供外部Key）
+   - **Public Model Name**：根据上面输入值，自动填充：`auto`（这是提供给客户端使用的模型名，对应litellm签发的虚拟key）
+   - **API Base**：（随意填写URL）
+   - **API Key**：（随意填写值）
+3. 点击 **Add** 或 **Create** 保存
+
+**⚠️ 重要说明**：
+- **不需要**在 deployment 中配置真实 `api_key` 和 `api_base`
+- 这些值会在运行时通过 Team 的 `model_config` 动态覆盖
+- 如果配置了，可能会被客户端传递的 credential 或 Team credential 覆盖（根据优先级）
+
+#### 3.2.3 验证 Deployment
+
+创建成功后，在 Models 列表中应该能看到：
+
+```
+Model Name: auto
+Provider: openai
+Model: auto
+```
+
+---
+
+### 3.3 创建 Team（完整 UI 操作）
+
+#### 3.3.1 打开 Teams 管理页面
+
+1. 在左侧导航栏点击 **Teams**
+2. 页面显示当前 Team 列表
+
+#### 3.3.2 创建 Team A
 
 1. 点击页面右上角的 **Create Team** 按钮
 2. 填写表单：
-   - **Team ID**：`team-a`（唯一标识，创建后不可修改）
    - **Team Name**：`Team A`（显示名称）
-   - **Team Alias**：（可选，留空）
-3. 点击 **Create** 创建 Team
-
-#### 3.1.3 配置 Team A 的 metadata
-
-1. 在 Teams 列表中找到 `team-a`，点击其名称进入详情页
-2. 找到 **Metadata** 配置区域（通常在页面中下部）
-3. 在 **Model Config** 字段中，输入以下 JSON：
+   - **Models**：选择 `auto`（即步骤 3.2.2 创建的 Deployment）
+     - 若需限制多个模型，用英文逗号分隔（如 `auto,gpt-4`）
+     - **不建议**使用 `*`（失去模型级访问控制），应按需精确指定
+3. 找到**Additional Settings** --> **Metadata** 配置区域，输入以下 JSON：
 
 ```json
 {
@@ -88,23 +246,23 @@ litellm_settings:
   }
 }
 ```
-
-4. 点击 **Save** 或 **Update** 保存配置
+4. 点击 **Create Team** 创建 Team
 
 **⚠️ 注意事项**：
 - JSON 格式必须严格正确（注意引号、逗号、大括号）
-- `litellm_credentials` 的值必须与后续创建的 Credential 名称完全一致
+- `litellm_credentials` 的值必须与步骤 3.1.2 中创建的 Credential 名称完全一致
 - `openai` 是 provider 标识，腾讯 Token Hub 使用 OpenAI 兼容协议
 
-#### 3.1.4 创建 Team B
+#### 3.3.3 创建 Team B
 
-重复上述步骤，创建 Team B：
 
-1. 点击 **Create Team**
-2. 填写：
-   - **Team ID**：`team-b`
-   - **Team Name**：`Team B`
-3. 配置 Metadata：
+1. 点击页面右上角的 **Create Team** 按钮
+2. 填写表单：
+   - **Team Name**：`Team B`（显示名称）
+   - **Models**：选择 `auto`（即步骤 3.2.2 创建的 Deployment）
+     - 若需限制多个模型，用英文逗号分隔（如 `auto,gpt-4`）
+     - **不建议**使用 `*`（失去模型级访问控制），应按需精确指定
+3. 找到**Additional Settings** --> **Metadata** 配置区域，输入以下 JSON：
 
 ```json
 {
@@ -117,82 +275,18 @@ litellm_settings:
   }
 }
 ```
-
-4. 点击 **Save** 保存
+4. 点击 **Create Team** 创建 Team
 
 **配置说明**：
 - `defaultconfig`：默认配置，适用于所有模型
 - `openai`：provider 标识（腾讯 Token Hub 使用 OpenAI 兼容协议）
 - `litellm_credentials`：引用的 credential 名称
+- **Models 字段**：强烈建议**精确指定**可访问的模型列表（如 `auto`），而非使用 `*`。精确控制有以下好处：
+  - 新增 Deployment 不会自动暴露给该 Team，避免未授权访问
+  - 便于审计和权限管控，每个 Team 的模型权限边界清晰
+  - 若后续需要扩展，手动编辑 Team 的 Models 字段即可
 
-### 3.2 创建 LLM Credential（完整 UI 操作）
-
-#### 3.2.1 打开 Credentials 管理页面
-
-1. 在左侧导航栏点击 **LLM Credentials**（或 **Credentials**）
-2. 页面显示当前所有已配置的 Credential 列表
-
-#### 3.2.2 创建 Credential 1（Team A）
-
-1. 点击页面右上角的 **Create Credential** 按钮
-2. 填写表单：
-   - **Credential Name**：`tencent-cred-1`
-   - **API Base**：`https://tokenhub.tencentmaas.com/plan/v3`
-   - **API Key**：`sk-tp-XpYK2Voy5OzQabbNIgYFYteRoskfM9yOnfb1pMjCuIeZHtXE`
-   - **Custom LLM Provider**：选择或输入 `OpenAI_Compatible`
-3. 点击 **Create** 保存
-
-**验证**：
-- 创建成功后，页面上会显示新创建的 Credential
-- API Key 会被部分隐藏显示（如 `sk****XE`）
-
-#### 3.2.3 创建 Credential 2（Team B）
-
-1. 再次点击 **Create Credential**
-2. 填写表单：
-   - **Credential Name**：`tencent-cred-2`
-   - **API Base**：`https://tokenhub.tencentmaas.com/plan/v3`
-   - **API Key**：`sk-tp-pbUjJb2r2J4zMDUz5wEb9iMfpJJET3cB4NrkSupdMJerznss`
-   - **Custom LLM Provider**：`OpenAI_Compatible`
-3. 点击 **Create** 保存
-
-**⚠️ 注意事项**：
-- Credential Name 必须唯一，且与 Team metadata 中的 `litellm_credentials` 值完全一致
-- API Base 不要带末尾斜杠（正确：`/plan/v3`，错误：`/plan/v3/`）
-- API Key 必须完整复制，不要有空格或换行
-
-### 3.3 创建 Deployment（完整 UI 操作）
-
-#### 3.3.1 打开 Models 管理页面
-
-1. 在左侧导航栏点击 **Models**
-2. 页面显示当前所有已部署的 Model 列表
-
-#### 3.3.2 创建 Deployment
-
-1. 点击页面右上角的 **Add Model** 按钮
-2. 填写表单：
-   - **Model Name**：`auto`（这是用户请求时使用的模型名）
-   - **Provider**：选择 `OpenAI`（或 `openai`）
-   - **Model**：`auto`（底层模型名，可以是任意值，因为会被 credential override 覆盖）
-   - **API Key**：（留空，不需要填写）
-   - **API Base**：（留空，不需要填写）
-3. 点击 **Add** 或 **Create** 保存
-
-**⚠️ 重要说明**：
-- **不要**在 deployment 中配置 `api_key` 和 `api_base`
-- 这些值会在运行时通过 Team 的 `model_config` 动态覆盖
-- 如果配置了，可能会被客户端传递的 credential 或 Team credential 覆盖（根据优先级）
-
-#### 3.3.3 验证 Deployment
-
-创建成功后，在 Models 列表中应该能看到：
-
-```
-Model Name: auto
-Provider: openai
-Model: auto
-```
+---
 
 ### 3.4 创建 LiteLLM Key（完整 UI 操作）
 
@@ -205,35 +299,27 @@ Model: auto
 
 1. 点击页面右上角的 **Create Key** 按钮
 2. 填写表单：
-   - **Key Name**：`Team A Key`（可选，用于标识）
    - **Team**：选择 `team-a`（**关键步骤**：必须关联到正确的 Team）
-   - **Expires**：（可选，设置过期时间，或选择 `Never`）
-   - **Budget**：（可选，设置预算限制）
-3. 点击 **Create** 生成 Key
-4. **立即复制生成的 Key**：`sk-JEMPMsYmLRsqvTHms0BasQ`
+   - **Key Name**：`Team A Key`
+3. 点击 **Create Key** 生成 Key
+4. **立即复制生成的 Key**：`sk-***`
    - ⚠️ Key 只在创建时显示一次，关闭页面后无法再次查看完整 Key
 
 #### 3.4.3 为 Team B 创建 Key
 
 1. 再次点击 **Create Key**
 2. 填写表单：
-   - **Key Name**：`Team B Key`
    - **Team**：选择 `team-b`（**关键步骤**）
-   - **Expires**：（可选）
-   - **Budget**：（可选）
+   - **Key Name**：`Team B Key`
 3. 点击 **Create** 生成 Key
-4. **立即复制生成的 Key**：`sk-jbQk7g_EMX9G8OmT-6twpw`
+4. **立即复制生成的 Key**：`sk-***`
 
 **⚠️ 注意事项**：
 - Key 必须关联到正确的 Team，否则 credential override 不会生效
-- 可以通过 API 测试 Key 是否有效：
-  ```bash
-  curl -k -s 'https://localhost:18443/key/info' \
-    -H 'Authorization: Bearer sk-JEMPMsYmLRsqvTHms0BasQ'
-  ```
-- 如果返回 Key 信息（包含 `team_id: team-a`），说明关联成功
+- Models 可以不填，默认访问全部；但是会继承Team可访问Models范围；
 
 ---
+
 
 ## 四、完整调试过程
 
@@ -242,8 +328,8 @@ Model: auto
 #### 4.1.1 检查 Feature Flag
 
 ```bash
-# 进入容器
-docker exec ai-litellm-ha-litellm-1 python3 -c "
+# 进入容器（根据实际部署项目名调整容器名）
+docker exec deploy-ha-litellm-1 python3 -c "
 import litellm
 print('enable_model_config_credential_overrides:', litellm.enable_model_config_credential_overrides)
 "
@@ -255,14 +341,14 @@ enable_model_config_credential_overrides: True
 ```
 
 **如果输出为 False**：
-- 检查 `proxy_server_config.yaml` 中是否配置了 `enable_model_config_credential_overrides: true`
-- 重启容器使配置生效
+- 检查 `docker-compose.yml` 中是否配置了 `LITELLM_ENABLE_MODEL_CONFIG_CREDENTIAL_OVERRIDES: "true"`
+- 执行 `docker-compose up -d` 使配置生效
 
 #### 4.1.2 检查 Credential 是否在内存中
 
 ```bash
 curl -k -s 'https://localhost:18443/credentials' \
-  -H 'Authorization: Bearer talent@798' | python3 -m json.tool
+  -H 'Authorization: Bearer ***' | python3 -m json.tool
 ```
 
 **预期输出**：
@@ -305,7 +391,7 @@ curl -k -s 'https://localhost:18443/credentials' \
 
 ```bash
 curl -k --location 'https://localhost:18443/v1/chat/completions' \
-  --header 'Authorization: Bearer sk-JEMPMsYmLRsqvTHms0BasQ' \
+  --header 'Authorization: Bearer sk-***' \
   --header 'Content-Type: application/json' \
   --data '{
     "model": "auto",
@@ -343,7 +429,7 @@ curl -k --location 'https://localhost:18443/v1/chat/completions' \
 
 ```bash
 curl -k --location 'https://localhost:18443/v1/chat/completions' \
-  --header 'Authorization: Bearer sk-jbQk7g_EMX9G8OmT-6twpw' \
+  --header 'Authorization: Bearer sk-***' \
   --header 'Content-Type: application/json' \
   --data '{
     "model": "auto",
@@ -381,10 +467,14 @@ curl -k --location 'https://localhost:18443/v1/chat/completions' \
 
 两个 Key 应该分别使用不同的腾讯 API Key，互不影响。
 
-**验证方法**：
+**验证方法A**：
 1. 在腾讯 Token Hub 控制台查看 API 调用记录
 2. 两个 Key 的请求应该显示不同的 API Key
 3. 可以临时禁用其中一个 Key，验证另一个 Key 不受影响
+
+**验证方法B**：
+1. 在LiteLLM Request Log 界面查看请求日志；可以通过key、model、credential、Source ip等列进行区分
+
 
 ---
 
@@ -417,17 +507,19 @@ curl -k --location 'https://localhost:18443/v1/chat/completions' \
 
 **方案 A：启用 Feature Flag**
 
-在 `proxy_server_config.yaml` 中添加：
+在 `docker-compose.yml` 的 `litellm` 服务中添加：
 
 ```yaml
-litellm_settings:
-  enable_model_config_credential_overrides: true
+services:
+  litellm:
+    environment:
+      LITELLM_ENABLE_MODEL_CONFIG_CREDENTIAL_OVERRIDES: "true"
 ```
 
 然后重启容器：
 
 ```bash
-docker restart ai-litellm-ha-litellm-1
+docker-compose up -d
 ```
 
 **方案 B：恢复 Credential 到内存**
@@ -438,13 +530,13 @@ docker restart ai-litellm-ha-litellm-1
 
 ```bash
 curl -k -s -X PATCH 'https://localhost:18443/credentials/tencent-cred-1' \
-  -H 'Authorization: Bearer talent@798' \
+  -H 'Authorization: Bearer ***' \
   -H 'Content-Type: application/json' \
   -d '{
     "credential_name": "tencent-cred-1",
     "credential_values": {
       "api_base": "https://tokenhub.tencentmaas.com/plan/v3",
-      "api_key": "sk-tp-XpYK2Voy5OzQabbNIgYFYteRoskfM9yOnfb1pMjCuIeZHtXE"
+      "api_key": "sk-***"
     },
     "credential_info": {
       "custom_llm_provider": "OpenAI_Compatible"
@@ -630,7 +722,7 @@ if prisma_client is not None:
 
 | 配置项 | 位置 | 值 | 说明 |
 |--------|------|-----|------|
-| `enable_model_config_credential_overrides` | `proxy_server_config.yaml` | `true` | 启用 credential override |
+| `LITELLM_ENABLE_MODEL_CONFIG_CREDENTIAL_OVERRIDES` | `docker-compose.yml` | `"true"` | 启用 credential override |
 | `team.metadata.model_config` | Team 配置 | 见 3.1 节 | 指定 credential 引用 |
 | `credential_name` | LLM Credential | `tencent-cred-1` | 唯一标识 |
 | `credential_values.api_base` | LLM Credential | `https://tokenhub.tencentmaas.com/plan/v3` | 腾讯 Token Hub 端点 |
@@ -803,10 +895,10 @@ Credential 配置的优先级（从高到低）：
 
 ```bash
 # 检查 feature flag
-docker exec ai-litellm-ha-litellm-1 python3 -c "import litellm; print(litellm.enable_model_config_credential_overrides)"
+docker exec deploy-ha-litellm-1 python3 -c "import litellm; print(litellm.enable_model_config_credential_overrides)"
 
 # 检查内存中的 credential
-curl -k -s 'https://localhost:18443/credentials' -H 'Authorization: Bearer talent@798'
+curl -k -s 'https://localhost:18443/credentials' -H 'Authorization: Bearer ***'
 
 # 测试 Team A Key
 curl -k --location 'https://localhost:18443/v1/chat/completions' \
@@ -822,9 +914,9 @@ curl -k --location 'https://localhost:18443/v1/chat/completions' \
 
 # 更新 credential（触发内存同步）
 curl -k -s -X PATCH 'https://localhost:18443/credentials/tencent-cred-1' \
-  -H 'Authorization: Bearer talent@798' \
+  -H 'Authorization: Bearer ***' \
   -H 'Content-Type: application/json' \
-  -d '{"credential_name": "tencent-cred-1", "credential_values": {"api_base": "https://tokenhub.tencentmaas.com/plan/v3", "api_key": "sk-tp-..."}, "credential_info": {"custom_llm_provider": "OpenAI_Compatible"}}'
+  -d '{"credential_name": "tencent-cred-1", "credential_values": {"api_base": "https://tokenhub.tencentmaas.com/plan/v3", "api_key": "sk-..."}, "credential_info": {"custom_llm_provider": "OpenAI_Compatible"}}'
 ```
 
 ---
