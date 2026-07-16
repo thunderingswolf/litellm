@@ -360,6 +360,8 @@ spec:
               value: "postgresql://llmproxy:talent9090@db:5432/litellm"
             - name: LITELLM_ENABLE_MODEL_CONFIG_CREDENTIAL_OVERRIDES
               value: "true"
+            - name: SSL_VERIFY
+              value: "False"
             - name: OPENAI_API_KEY
               valueFrom:
                 secretKeyRef:
