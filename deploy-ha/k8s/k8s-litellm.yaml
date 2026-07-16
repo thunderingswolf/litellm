@@ -1,0 +1,544 @@
+# ============================================================
+# LiteLLM HA K8s 部署清单
+# 用途：部署 LiteLLM + HAProxy + PostgreSQL + Prometheus
+# 前置条件：aigw-namespace 已存在（如不存在请先执行 k8s-namespace.yaml）
+# 节点调度：kubernetes.io/hostname=node06
+# 对外端口：30443(HTTPS), 30404(Stats)
+# ============================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: haproxy-config
+  namespace: aigw-namespace
+data:
+  haproxy.cfg: |
+    global
+        log stdout format raw local0 info
+        maxconn 50000
+        spread-checks 5
+        # SSL 默认配置
+        ssl-default-bind-ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384
+        ssl-default-bind-ciphersuites TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256
+        ssl-default-bind-options ssl-min-ver TLSv1.2 no-tls-tickets
+
+    defaults
+        mode http
+        option httplog
+        timeout connect 5s
+        timeout client 30s
+        timeout server 600s
+        timeout http-request 10s
+        retries 3
+        option redispatch
+        # 转发真实客户端 IP
+        option forwardfor
+
+    # Stats 页面（可选监控）
+    frontend stats
+        bind *:8404
+        stats enable
+        stats uri /stats
+        stats refresh 30s
+        stats admin if TRUE
+
+    # HTTPS 前端
+    frontend https_front
+        bind *:18443 ssl crt /usr/local/etc/haproxy/certs/aigw.internal.tdev.pem
+
+        # 明确设置 X-Forwarded-For 头为客户端源 IP
+        http-request set-header X-Forwarded-For %[src]
+
+        # 安全头
+        http-response set-header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        http-response set-header X-Frame-Options DENY
+        http-response set-header X-Content-Type-Options nosniff
+        http-response set-header X-XSS-Protection "1; mode=block"
+
+        # 告知后端外部使用 HTTPS，并重写响应中的 http:// 重定向为 https://
+        http-request set-header X-Forwarded-Proto https
+        http-response replace-header location ^http://(.*) https://\1
+
+        # ACL：区分健康检查路径
+        acl is_health path /health/liveliness
+
+        # ACL：透明代理路径
+        acl is_deepseek path_beg /deepseek/
+        acl is_qwen     path_beg /qwen/
+        acl is_glm      path_beg /glm/
+        acl is_kimi     path_beg /kimi/
+        acl is_tencent         path_beg /tencent/
+        acl is_tencent_personal path_beg /tencent-personal/
+        acl is_tencent_lkeap   path_beg /tencent-lkeap/
+
+        # 限流：每 IP 每秒 100 个请求（健康检查路径除外）
+        stick-table type ip size 100k expire 30s store http_req_rate(1s)
+        http-request track-sc0 src
+        http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 } !is_health
+
+        # 白名单透明代理路由
+        use_backend deepseek_backend if is_deepseek
+        use_backend qwen_backend     if is_qwen
+        use_backend glm_backend      if is_glm
+        use_backend kimi_backend     if is_kimi
+        use_backend tencent_backend          if is_tencent
+        use_backend tencent_personal_backend if is_tencent_personal
+        use_backend tencent_lkeap_backend    if is_tencent_lkeap
+
+        default_backend litellm_backend
+
+    # LiteLLM 后端
+    backend litellm_backend
+        balance roundrobin
+        option httpchk GET /health/liveliness
+        http-check expect status 200
+
+        server litellm1 litellm:4000 check inter 10s fall 3 rise 2
+
+    # ============================================================
+    # 白名单目标后端（透明代理）
+    # ============================================================
+
+    # DeepSeek
+    # 官方地址: https://api.deepseek.com
+    # 使用方式: base_url="https://<代理IP>/deepseek"
+    backend deepseek_backend
+        default-server maxconn 100
+        http-request set-path %[path,regsub(^/deepseek/,/)]
+        http-request set-header Host api.deepseek.com
+        server target api.deepseek.com:443 ssl init-addr none verify none sni str(api.deepseek.com)
+
+    # 通义千问 (Qwen)
+    # 官方地址: https://dashscope.aliyuncs.com/compatible-mode
+    backend qwen_backend
+        default-server maxconn 100
+        http-request set-path %[path,regsub(^/qwen/,/compatible-mode/)]
+        http-request set-header Host dashscope.aliyuncs.com
+        server target dashscope.aliyuncs.com:443 ssl init-addr none verify none sni str(dashscope.aliyuncs.com)
+
+    # 智谱 (GLM)
+    # 官方地址: https://open.bigmodel.cn/api/paas/v4
+    backend glm_backend
+        default-server maxconn 100
+        http-request set-path %[path,regsub(^/glm/v1/,/api/paas/v4/)] if { path_beg /glm/v1/ }
+        http-request set-path %[path,regsub(^/glm/,/api/paas/v4/)] if !{ path_beg /glm/v1/ }
+        http-request set-header Host open.bigmodel.cn
+        server target open.bigmodel.cn:443 ssl init-addr none verify none sni str(open.bigmodel.cn)
+
+    # Kimi (Moonshot)
+    # 官方地址: https://api.moonshot.cn
+    backend kimi_backend
+        default-server maxconn 100
+        http-request set-path %[path,regsub(^/kimi/,/)]
+        http-request set-header Host api.moonshot.cn
+        server target api.moonshot.cn:443 ssl init-addr none verify none sni str(api.moonshot.cn)
+
+    # 腾讯云 TokenHub（企业版）
+    # 官方地址: https://tokenhub.tencentmaas.com
+    # 使用方式: base_url="https://<代理IP>/tencent"
+    backend tencent_backend
+        default-server maxconn 100
+        http-request set-path %[path,regsub(^/tencent/,/)]
+        http-request set-header Host tokenhub.tencentmaas.com
+        server target tokenhub.tencentmaas.com:443 ssl init-addr none verify none sni str(tokenhub.tencentmaas.com)
+
+    # 腾讯云 Token Plan（个人版）
+    # 官方地址: https://api.lkeap.cloud.tencent.com
+    # 使用方式: base_url="https://<代理IP>/tencent-personal"
+    # 注意: 个人版路径前缀为 /plan/v3，需将 /tencent-personal/v1/ 或 /tencent-personal/ 重写为 /plan/v3/
+    backend tencent_personal_backend
+        default-server maxconn 100
+        http-request set-path %[path,regsub(^/tencent-personal/v1/,/plan/v3/)] if { path_beg /tencent-personal/v1/ }
+        http-request set-path %[path,regsub(^/tencent-personal/,/plan/v3/)] if !{ path_beg /tencent-personal/v1/ }
+        http-request set-header Host api.lkeap.cloud.tencent.com
+        server target api.lkeap.cloud.tencent.com:443 ssl init-addr none verify none sni str(api.lkeap.cloud.tencent.com)
+
+    # 腾讯云 知识引擎原子能力 LKEAP（按量计费）
+    # 官方地址: https://api.lkeap.cloud.tencent.com/v1
+    # 使用方式: base_url="https://<代理IP>/tencent-lkeap"
+    backend tencent_lkeap_backend
+        default-server maxconn 100
+        http-request set-path %[path,regsub(^/tencent-lkeap/,/)]
+        http-request set-header Host api.lkeap.cloud.tencent.com
+        server target api.lkeap.cloud.tencent.com:443 ssl init-addr none verify none sni str(api.lkeap.cloud.tencent.com)
+
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: aigw-namespace
+data:
+  config.yaml: |-
+    # 模型配置通过 UI 动态管理，存储到数据库中
+    # model_list 已清空，使用 store_model_in_db: True 从数据库读取
+
+    litellm_settings:
+      drop_params: True
+      success_callback: ["prometheus"]
+      require_auth_for_metrics_endpoint: false
+      num_retries: 3  # 优化：从 5 改为 3，减少延迟
+      request_timeout: 120  # 优化：从 600 改为 120 秒（2 分钟）
+      telemetry: False
+      # context_window_fallbacks 已删除：未使用 gpt-3.5-turbo 模型
+
+    router_settings:
+      routing_strategy: usage-based-routing-v2
+      enable_pre_call_checks: true
+
+    general_settings:
+      # master_key 建议后续迁移到 .env 文件中
+      master_key: talent@798
+      store_model_in_db: True
+      # 以下使用默认值，无需显式设置
+      # proxy_budget_rescheduler_min_time: 60  # 默认值
+      # proxy_budget_rescheduler_max_time: 64  # 默认值
+      proxy_batch_write_at: 1
+      database_connection_pool_limit: 10
+      use_x_forwarded_for: true  # 核心：记录真实客户端 IP
+
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: aigw-namespace
+data:
+  prometheus.yml: |-
+    global:
+      scrape_interval: 15s
+
+    scrape_configs:
+      - job_name: 'litellm'
+        static_configs:
+          - targets: ['litellm:4000']  # Assuming Litellm exposes metrics at port 4000
+
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: litellm-env
+  namespace: aigw-namespace
+type: Opaque
+stringData:
+  OPENAI_API_KEY: ""
+  ANTHROPIC_API_KEY: ""
+  GOOGLE_API_KEY: ""
+  GROQ_API_KEY: ""
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db-credentials
+  namespace: aigw-namespace
+type: Opaque
+stringData:
+  POSTGRES_DB: "litellm"
+  POSTGRES_USER: "llmproxy"
+  POSTGRES_PASSWORD: "talent9090"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: haproxy
+  namespace: aigw-namespace
+  labels:
+    app: haproxy
+spec:
+  type: NodePort
+  selector:
+    app: haproxy
+  ports:
+    - name: https
+      port: 18443
+      targetPort: 18443
+      nodePort: 30443
+    - name: stats
+      port: 8404
+      targetPort: 8404
+      nodePort: 30404
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: haproxy
+  namespace: aigw-namespace
+  labels:
+    app: haproxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: haproxy
+  template:
+    metadata:
+      labels:
+        app: haproxy
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: "node06"
+      containers:
+        - name: haproxy
+          image: docker.tsaas.tdev/tschub/haproxy:3.3.10
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 18443
+              name: https
+            - containerPort: 8404
+              name: stats
+          volumeMounts:
+            - name: config
+              mountPath: /usr/local/etc/haproxy/haproxy.cfg
+              subPath: haproxy.cfg
+              readOnly: true
+            - name: certs
+              mountPath: /usr/local/etc/haproxy/certs
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: haproxy-config
+        - name: certs
+          hostPath:
+            path: /mnt/aigw_data/haproxy/certs
+            type: Directory
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  namespace: aigw-namespace
+  labels:
+    app: litellm
+spec:
+  type: ClusterIP
+  selector:
+    app: litellm
+  ports:
+    - name: http
+      port: 4000
+      targetPort: 4000
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: aigw-namespace
+  labels:
+    app: litellm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: litellm
+  template:
+    metadata:
+      labels:
+        app: litellm
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: "node06"
+      containers:
+        - name: litellm
+          image: docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260604
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 4000
+              name: http
+          args:
+            - "--config=/app/config.yaml"
+          env:
+            - name: DATABASE_URL
+              value: "postgresql://llmproxy:talent9090@db:5432/litellm"
+            - name: LITELLM_ENABLE_MODEL_CONFIG_CREDENTIAL_OVERRIDES
+              value: "true"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-env
+                  key: OPENAI_API_KEY
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-env
+                  key: ANTHROPIC_API_KEY
+            - name: GOOGLE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-env
+                  key: GOOGLE_API_KEY
+            - name: GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-env
+                  key: GROQ_API_KEY
+          volumeMounts:
+            - name: config
+              mountPath: /app/config.yaml
+              subPath: config.yaml
+              readOnly: true
+          livenessProbe:
+            exec:
+              command:
+                - python3
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"
+            initialDelaySeconds: 40
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: config
+          configMap:
+            name: litellm-config
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: aigw-namespace
+  labels:
+    app: db
+spec:
+  type: ClusterIP
+  selector:
+    app: db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  namespace: aigw-namespace
+  labels:
+    app: db
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: "node06"
+      containers:
+        - name: postgres
+          image: docker.tsaas.tdev/tschub/postgres:16
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 5432
+              name: postgres
+          env:
+            - name: POSTGRES_DB
+              value: "litellm"
+            - name: POSTGRES_USER
+              value: "llmproxy"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: POSTGRES_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -d
+                - litellm
+                - -U
+                - llmproxy
+            initialDelaySeconds: 5
+            periodSeconds: 1
+            timeoutSeconds: 5
+            failureThreshold: 10
+      volumes:
+        - name: data
+          hostPath:
+            path: /mnt/aigw_data/postgres/data
+            type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: aigw-namespace
+  labels:
+    app: prometheus
+spec:
+  type: ClusterIP
+  selector:
+    app: prometheus
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: aigw-namespace
+  labels:
+    app: prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: "node06"
+      containers:
+        - name: prometheus
+          image: docker.tsaas.tdev/tschub/prom/prometheus:v3.11.3
+          imagePullPolicy: Always
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          ports:
+            - containerPort: 9090
+              name: http
+          args:
+            - "--config.file=/etc/prometheus/prometheus.yml"
+            - "--storage.tsdb.path=/prometheus"
+            - "--storage.tsdb.retention.time=15d"
+          volumeMounts:
+            - name: data
+              mountPath: /prometheus
+            - name: config
+              mountPath: /etc/prometheus/prometheus.yml
+              subPath: prometheus.yml
+              readOnly: true
+      volumes:
+        - name: data
+          hostPath:
+            path: /mnt/aigw_data/prometheus/data
+            type: DirectoryOrCreate
+        - name: config
+          configMap:
+            name: prometheus-config

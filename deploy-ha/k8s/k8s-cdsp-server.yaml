@@ -1,0 +1,113 @@
+# ============================================================
+# CDSP Server K8s 部署清单
+# 用途：部署 cdsp-server 服务
+# 版本：260630
+# Namespace：new-scs-cloud-namespace
+# ============================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cdsp-server
+  namespace: new-scs-cloud-namespace
+data:
+  application.yml: |-
+    server:
+      port: 8081
+    spring:
+      application:
+        name: cdsp
+      datasource:
+        url: jdbc:postgresql://10.12.180.6:5432/cdsp
+        username: postgres
+        password: tc_topsec_!@#
+        driver-class-name: org.postgresql.Driver
+      jpa:
+        hibernate:
+          ddl-auto: none
+        show-sql: false
+        database-platform: org.hibernate.dialect.PostgreSQLDialect
+      servlet:
+        multipart:
+          max-file-size: 1GB
+          max-request-size: 1GB
+      cassandra:
+        contact-points: 10.12.180.2
+        port: 9042
+        keyspace-name: test_file_keyspace
+        local-datacenter: datacenter1
+        username: cassandra
+        password: cassandra
+      clickhouse:
+        url: jdbc:clickhouse://10.12.180.6:8123/default
+        username: wcm
+        password: tc_wcm_ck
+    logging:
+      level:
+        tdev.tsaas.cdsp: INFO
+      pattern:
+        console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+    springdoc:
+      swagger-ui:
+        path: /swagger-ui.html
+      api-docs:
+        path: /v3/api-docs
+    cdsp:
+      client:
+        server-url: http://localhost:8081
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cdsp-server
+  namespace: new-scs-cloud-namespace
+  labels:
+    app: cdsp-server
+    spring-boot: "true"
+spec:
+  type: ClusterIP
+  ports:
+    - port: 30081
+      targetPort: 8081
+      name: http
+  selector:
+    app: cdsp-server
+  externalIPs:
+    - 10.12.180.5
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cdsp-server
+  namespace: new-scs-cloud-namespace
+spec:
+  selector:
+    matchLabels:
+      app: cdsp-server
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: cdsp-server
+    spec:
+      containers:
+        - name: cdsp-server
+          image: docker.tsaas.tdev/tschub/cdsp/cdsp-server:260713
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8081
+              name: http
+          env:
+            - name: TZ
+              value: Asia/Shanghai
+            - name: SPRING_PROFILES_ACTIVE
+              value: test
+            - name: SPRING_CONFIG_LOCATION
+              value: "classpath:/,file:/config/"
+          volumeMounts:
+            - name: config
+              mountPath: /config
+      volumes:
+        - name: config
+          configMap:
+            name: cdsp-server

@@ -1,0 +1,26 @@
+# 模型配置通过 UI 动态管理，存储到数据库中
+# model_list 已清空，使用 store_model_in_db: True 从数据库读取
+
+litellm_settings:
+  drop_params: True
+  success_callback: ["prometheus"]
+  require_auth_for_metrics_endpoint: false
+  num_retries: 3  # 优化：从 5 改为 3，减少延迟
+  request_timeout: 120  # 优化：从 600 改为 120 秒（2 分钟）
+  telemetry: False
+  # context_window_fallbacks 已删除：未使用 gpt-3.5-turbo 模型
+
+router_settings:
+  routing_strategy: usage-based-routing-v2
+  enable_pre_call_checks: true
+
+general_settings:
+  # master_key 建议后续迁移到 .env 文件中
+  master_key: talent@798
+  store_model_in_db: True
+  # 以下使用默认值，无需显式设置
+  # proxy_budget_rescheduler_min_time: 60  # 默认值
+  # proxy_budget_rescheduler_max_time: 64  # 默认值
+  proxy_batch_write_at: 1
+  database_connection_pool_limit: 10
+  use_x_forwarded_for: true  # 核心：记录真实客户端 IP
