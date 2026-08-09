@@ -1,83 +1,157 @@
 #!/bin/bash
 # LiteLLM Docker 构建脚本
-# 使用方法：修改 IMAGE_NAME 后运行 ./build.sh
+# 支持: 基础镜像 / 主镜像 / 新 UI 镜像 的独立或批量构建
+#
+# 用法:
+#   ./build.sh              # 构建主镜像 (litellm)
+#   ./build.sh --base       # 构建预构建基础镜像 (litellm-base)
+#   ./build.sh --newui      # 构建新 UI 镜像 (litellm-newui)
+#   ./build.sh --all        # 构建所有镜像
+#   ./build.sh --no-cache   # 禁用缓存构建主镜像
+#   ./build.sh --cleanup    # 清理旧镜像
 
 set -e
 
 # ==================== 配置区域 ====================
-# 只需修改这一行即可重新构建不同标签的镜像
-IMAGE_NAME="docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260604"
+# 修改版本标签即可重新构建不同版本，所有镜像共享同一标签
+IMAGE_TAG="main-stable-260809"
+
+IMAGE_BASE="docker.tsaas.tdev/tschub/berriai/litellm-base:${IMAGE_TAG}"
+IMAGE_BASE_BUILDER="docker.tsaas.tdev/tschub/berriai/litellm-base-builder:${IMAGE_TAG}"
+IMAGE_MAIN="docker.tsaas.tdev/tschub/berriai/litellm:${IMAGE_TAG}"
+IMAGE_NEWUI="docker.tsaas.tdev/tschub/berriai/litellm-newui:${IMAGE_TAG}"
 
 # 可选配置
-DOCKERFILE="./Dockerfile"
 BUILD_CONTEXT="."
-NO_CACHE=false  # 设置为 true 可以禁用缓存重新构建
+NO_CACHE=false
 
 # ==================== 构建函数 ====================
-build_image() {
+build_base_image() {
     echo "========================================="
-    echo "LiteLLM Docker 镜像构建"
+    echo "LiteLLM Base 镜像构建"
     echo "========================================="
-    echo "镜像名称: ${IMAGE_NAME}"
-    echo "Dockerfile: ${DOCKERFILE}"
+    echo "镜像名称: ${IMAGE_BASE}"
+    echo "Dockerfile: ./docker/Dockerfile.base"
     echo "构建上下文: ${BUILD_CONTEXT}"
     echo "使用缓存: $([ ${NO_CACHE} = false ] && echo '是' || echo '否')"
     echo "========================================="
     echo ""
-    
-    # 检查 Dockerfile 是否存在
-    if [ ! -f "${DOCKERFILE}" ]; then
-        echo "❌ 错误: Dockerfile 不存在于 ${DOCKERFILE}"
+
+    if [ ! -f "./docker/Dockerfile.base" ]; then
+        echo "❌ 错误: ./docker/Dockerfile.base 不存在"
         exit 1
     fi
-    
-    # 构建命令
+
     BUILD_CMD="docker build"
-    
-    # 添加标签
-    BUILD_CMD="${BUILD_CMD} -t ${IMAGE_NAME}"
-    
-    # 是否禁用缓存
     if [ "${NO_CACHE}" = true ]; then
         BUILD_CMD="${BUILD_CMD} --no-cache"
     fi
-    
-    # 添加 Dockerfile 路径和构建上下文
-    BUILD_CMD="${BUILD_CMD} -f ${DOCKERFILE} ${BUILD_CONTEXT}"
-    
-    echo "🚀 开始构建..."
-    echo "执行命令: ${BUILD_CMD}"
-    echo ""
-    
-    # 记录开始时间
+
+    echo "🚀 开始构建基础镜像 (runtime)..."
     START_TIME=$(date +%s)
-    
-    # 执行构建
-    eval ${BUILD_CMD}
-    
-    # 记录结束时间
+    eval ${BUILD_CMD} --target runtime -t ${IMAGE_BASE} -f ./docker/Dockerfile.base ${BUILD_CONTEXT}
+
+    echo ""
+    echo "🚀 开始构建基础镜像 (builder)..."
+    eval ${BUILD_CMD} --target builder-export -t ${IMAGE_BASE_BUILDER} -f ./docker/Dockerfile.base ${BUILD_CONTEXT}
     END_TIME=$(date +%s)
     DURATION=$((END_TIME - START_TIME))
-    
+
     echo ""
     echo "========================================="
-    echo "✅ 构建成功完成!"
-    echo "========================================="
-    echo "镜像: ${IMAGE_NAME}"
-    echo "耗时: ${DURATION} 秒 ($(echo "scale=2; ${DURATION}/60" | bc) 分钟)"
+    echo "✅ Base 镜像构建成功!"
+    echo "Runtime: ${IMAGE_BASE}"
+    echo "Builder: ${IMAGE_BASE_BUILDER}"
+    echo "耗时: ${DURATION} 秒"
     echo "========================================="
     echo ""
-    
-    # 显示镜像信息
-    echo "📦 镜像信息:"
-    docker images | grep -E "REPOSITORY|${IMAGE_NAME%%:*}"
+}
+
+build_main_image() {
+    echo "========================================="
+    echo "LiteLLM Main 镜像构建"
+    echo "========================================="
+    echo "镜像名称: ${IMAGE_MAIN}"
+    echo "基础镜像: ${IMAGE_BASE}"
+    echo "Dockerfile: ./Dockerfile"
+    echo "构建上下文: ${BUILD_CONTEXT}"
+    echo "使用缓存: $([ ${NO_CACHE} = false ] && echo '是' || echo '否')"
+    echo "========================================="
     echo ""
-    
-    # 显示使用提示
-    echo "💡 使用提示:"
-    echo "  启动服务: docker run -p 4000:4000 ${IMAGE_NAME}"
-    echo "  查看日志: docker logs <container_id>"
-    echo "  停止服务: docker stop <container_id>"
+
+    if [ ! -f "./Dockerfile" ]; then
+        echo "❌ 错误: ./Dockerfile 不存在"
+        exit 1
+    fi
+
+    # 检查基础镜像是否本地存在（提醒而非强制）
+    if ! docker images --format "{{.Repository}}:{{.Tag}}" | grep -q "^${IMAGE_BASE}$"; then
+        echo "⚠️  警告: 基础镜像 ${IMAGE_BASE} 未在本地找到"
+        echo "    如果远程仓库可访问，Docker 会自动拉取；否则请先执行: ./build.sh --base"
+        echo ""
+    fi
+
+    BUILD_CMD="docker build"
+    if [ "${NO_CACHE}" = true ]; then
+        BUILD_CMD="${BUILD_CMD} --no-cache"
+    fi
+    BUILD_CMD="${BUILD_CMD} --build-arg LITELLM_BASE_IMAGE=${IMAGE_BASE} --build-arg LITELLM_BASE_BUILDER_IMAGE=${IMAGE_BASE_BUILDER} -t ${IMAGE_MAIN} -f ./Dockerfile ${BUILD_CONTEXT}"
+
+    echo "🚀 开始构建主镜像..."
+    echo "执行命令: ${BUILD_CMD}"
+    echo ""
+
+    START_TIME=$(date +%s)
+    eval ${BUILD_CMD}
+    END_TIME=$(date +%s)
+    DURATION=$((END_TIME - START_TIME))
+
+    echo ""
+    echo "========================================="
+    echo "✅ Main 镜像构建成功!"
+    echo "镜像: ${IMAGE_MAIN}"
+    echo "耗时: ${DURATION} 秒"
+    echo "========================================="
+    echo ""
+}
+
+build_newui_image() {
+    echo "========================================="
+    echo "LiteLLM New UI 镜像构建"
+    echo "========================================="
+    echo "镜像名称: ${IMAGE_NEWUI}"
+    echo "Dockerfile: ./ui/litellm-new/Dockerfile"
+    echo "构建上下文: ./ui/litellm-new"
+    echo "使用缓存: $([ ${NO_CACHE} = false ] && echo '是' || echo '否')"
+    echo "========================================="
+    echo ""
+
+    if [ ! -f "./ui/litellm-new/Dockerfile" ]; then
+        echo "❌ 错误: ./ui/litellm-new/Dockerfile 不存在"
+        exit 1
+    fi
+
+    BUILD_CMD="docker build"
+    if [ "${NO_CACHE}" = true ]; then
+        BUILD_CMD="${BUILD_CMD} --no-cache"
+    fi
+    BUILD_CMD="${BUILD_CMD} -t ${IMAGE_NEWUI} -f ./ui/litellm-new/Dockerfile ./ui/litellm-new"
+
+    echo "🚀 开始构建新 UI 镜像..."
+    echo "执行命令: ${BUILD_CMD}"
+    echo ""
+
+    START_TIME=$(date +%s)
+    eval ${BUILD_CMD}
+    END_TIME=$(date +%s)
+    DURATION=$((END_TIME - START_TIME))
+
+    echo ""
+    echo "========================================="
+    echo "✅ New UI 镜像构建成功!"
+    echo "镜像: ${IMAGE_NEWUI}"
+    echo "耗时: ${DURATION} 秒"
+    echo "========================================="
     echo ""
 }
 
@@ -86,42 +160,64 @@ cleanup_old_images() {
     echo "========================================="
     echo "清理旧镜像"
     echo "========================================="
-    
-    # 获取当前镜像名称（不含标签）
-    IMAGE_BASE="${IMAGE_NAME%%:*}"
-    
-    echo "查找旧镜像: ${IMAGE_BASE}"
-    echo ""
-    
-    # 列出所有相关镜像
-    OLD_IMAGES=$(docker images --format "{{.Repository}}:{{.Tag}} {{.ID}} {{.CreatedAt}}" | grep "${IMAGE_BASE}" | grep -v "${IMAGE_NAME}")
-    
-    if [ -z "${OLD_IMAGES}" ]; then
-        echo "✅ 没有需要清理的旧镜像"
-    else
-        echo "发现以下旧镜像:"
-        echo "${OLD_IMAGES}"
+
+    for IMAGE_BASE_NAME in "docker.tsaas.tdev/tschub/berriai/litellm-base" "docker.tsaas.tdev/tschub/berriai/litellm-base-builder" "docker.tsaas.tdev/tschub/berriai/litellm" "docker.tsaas.tdev/tschub/berriai/litellm-newui"; do
         echo ""
-        
-        # 询问是否清理
-        read -p "是否删除这些旧镜像? (y/N): " -n 1 -r
-        echo ""
-        if [[ $REPLY =~ ^[Yy]$ ]]; then
-            echo "清理中..."
-            docker images --format "{{.ID}}" | grep "${IMAGE_BASE}" | grep -v "$(docker images --format "{{.ID}}" "${IMAGE_NAME}" 2>/dev/null)" | xargs -r docker rmi -f 2>/dev/null || true
-            echo "✅ 清理完成"
+        echo "查找: ${IMAGE_BASE_NAME}"
+        OLD_IMAGES=$(docker images --format "{{.Repository}}:{{.Tag}} {{.ID}} {{.CreatedAt}}" | grep "${IMAGE_BASE_NAME}" | grep -v "${IMAGE_TAG}")
+
+        if [ -z "${OLD_IMAGES}" ]; then
+            echo "  ✅ 没有旧镜像"
         else
-            echo "跳过清理"
+            echo "  发现旧镜像:"
+            echo "  ${OLD_IMAGES}"
         fi
-    fi
+    done
+
     echo ""
+    read -p "是否删除所有非当前版本的旧镜像? (y/N): " -n 1 -r
+    echo ""
+    if [[ $REPLY =~ ^[Yy]$ ]]; then
+        for IMAGE_BASE_NAME in "docker.tsaas.tdev/tschub/berriai/litellm-base" "docker.tsaas.tdev/tschub/berriai/litellm-base-builder" "docker.tsaas.tdev/tschub/berriai/litellm" "docker.tsaas.tdev/tschub/berriai/litellm-newui"; do
+            docker images --format "{{.ID}}" | while read id; do
+                repo=$(docker inspect --format='{{.RepoTags}}' "$id" 2>/dev/null | tr '[]' ' ' | xargs)
+                if echo "$repo" | grep -q "${IMAGE_BASE_NAME}"; then
+                    if ! echo "$repo" | grep -q "${IMAGE_TAG}"; then
+                        echo "  删除: $id ($repo)"
+                        docker rmi -f "$id" 2>/dev/null || true
+                    fi
+                fi
+            done
+        done
+        echo "✅ 清理完成"
+    else
+        echo "跳过清理"
+    fi
 }
 
 # ==================== 主流程 ====================
 main() {
+    BUILD_BASE=false
+    BUILD_MAIN=false
+    BUILD_NEWUI=false
+
     # 解析命令行参数
     while [[ $# -gt 0 ]]; do
         case $1 in
+            --base)
+                BUILD_BASE=true
+                shift
+                ;;
+            --newui)
+                BUILD_NEWUI=true
+                shift
+                ;;
+            --all)
+                BUILD_BASE=true
+                BUILD_MAIN=true
+                BUILD_NEWUI=true
+                shift
+                ;;
             --no-cache)
                 NO_CACHE=true
                 shift
@@ -133,18 +229,24 @@ main() {
             --help|-h)
                 echo "用法: $0 [选项]"
                 echo ""
-                echo "选项:"
-                echo "  --no-cache    禁用缓存，强制重新构建所有层（仅依赖变更时使用，约10分钟）"
-                echo "  --cleanup     清理旧镜像"
-                echo "  --help, -h    显示帮助信息"
+                echo "构建目标（不指定则默认构建主镜像）:"
+                echo "  --base       构建预构建基础镜像 (litellm-base)"
+                echo "  --newui      构建新 UI 镜像 (litellm-newui)"
+                echo "  --all        构建所有镜像 (base → main → newui)"
                 echo ""
-                echo "缓存策略:"
-                echo "  - 仅修改源码（前端/后端）：使用缓存，约4秒（推荐）"
-                echo "  - 修改依赖（pyproject.toml/uv.lock）：使用 --no-cache，约10分钟"
-                echo "  - Dockerfile已优化缓存层，无需拆分镜像"
+                echo "通用选项:"
+                echo "  --no-cache   禁用缓存，强制重新构建"
+                echo "  --cleanup    清理旧镜像"
+                echo "  --help, -h   显示帮助信息"
+                echo ""
+                echo "典型工作流:"
+                echo "  1. 依赖升级后:  ./build.sh --base          # 重建基础镜像 (~10min)"
+                echo "  2. 日常开发:    ./build.sh                 # 重建主镜像 (~1-2min)"
+                echo "  3. UI 迭代:     ./build.sh --newui         # 仅重建新 UI 镜像 (~秒级)"
+                echo "  4. 全新发布:    ./build.sh --all           # 全量重建"
                 echo ""
                 echo "配置:"
-                echo "  编辑脚本中的 IMAGE_NAME 变量来指定镜像名称"
+                echo "  编辑脚本中的 IMAGE_TAG 变量来统一指定镜像版本"
                 echo ""
                 exit 0
                 ;;
@@ -155,9 +257,36 @@ main() {
                 ;;
         esac
     done
-    
+
+    # 默认行为：如果没有指定任何构建目标，构建主镜像
+    if [ "$BUILD_BASE" = false ] && [ "$BUILD_NEWUI" = false ]; then
+        BUILD_MAIN=true
+    fi
+
     # 执行构建
-    build_image
+    if [ "$BUILD_BASE" = true ]; then
+        build_base_image
+    fi
+
+    if [ "$BUILD_MAIN" = true ]; then
+        build_main_image
+    fi
+
+    if [ "$BUILD_NEWUI" = true ]; then
+        build_newui_image
+    fi
+
+    echo ""
+    echo "========================================="
+    echo "📦 镜像构建完成清单"
+    echo "========================================="
+    docker images | grep -E "REPOSITORY|tschub/berriai/litellm" | grep "${IMAGE_TAG}" || true
+echo ""
+    echo "========================================="
+    echo ""
+    echo "💡 部署提示:"
+    echo "  cd deploy-ha/ && docker-compose up -d"
+    echo ""
 }
 
 # 执行主函数

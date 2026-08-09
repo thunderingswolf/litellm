@@ -1,63 +1,26 @@
-# Base image for building
-ARG LITELLM_BUILD_IMAGE=cgr.dev/chainguard/wolfi-base@sha256:31da6565f35af6401031c1d7aa91dc84ac76c5c48edd17fb90f0ed9e3173c7a9
+# ============================================
+# LiteLLM Main Image — 基于预构建基础镜像
+# 构建频率: 中 (源码变更时)
+# ============================================
 
-# Runtime image
-ARG LITELLM_RUNTIME_IMAGE=cgr.dev/chainguard/wolfi-base@sha256:31da6565f35af6401031c1d7aa91dc84ac76c5c48edd17fb90f0ed9e3173c7a9
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.7@sha256:240fb85ab0f263ef12f492d8476aa3a2e4e1e333f7d67fbdd923d00a506a516a
+ARG LITELLM_BASE_IMAGE=docker.tsaas.tdev/tschub/berriai/litellm-base:main-stable-260809
+ARG LITELLM_BASE_BUILDER_IMAGE=docker.tsaas.tdev/tschub/berriai/litellm-base-builder:main-stable-260809
 
-FROM $UV_IMAGE AS uvbin
+# ==================== Builder Stage ====================
+FROM $LITELLM_BASE_BUILDER_IMAGE AS builder
 
-# Builder stage
-FROM $LITELLM_BUILD_IMAGE AS builder
-
-WORKDIR /app
-USER root
-
-COPY --from=uvbin /uv /usr/local/bin/uv
-COPY --from=uvbin /uvx /usr/local/bin/uvx
-
-RUN apk add --no-cache \
-    bash \
-    gcc \
-    python3 \
-    python3-dev \
-    openssl \
-    openssl-dev \
-    nodejs \
-    npm \
-    libsndfile
-
-ENV UV_PROJECT_ENVIRONMENT=/app/.venv \
-    UV_LINK_MODE=copy \
-    PATH="/app/.venv/bin:${PATH}"
-
-# Copy dependency metadata first for layer caching
-COPY pyproject.toml uv.lock ./
-COPY enterprise/pyproject.toml enterprise/
-COPY litellm-proxy-extras/pyproject.toml litellm-proxy-extras/
-
-# Install third-party dependencies (cached unless pyproject.toml/uv.lock change)
-RUN uv sync --frozen --no-install-project --no-install-workspace --no-default-groups --no-editable \
-    --extra proxy \
-    --extra proxy-runtime \
-    --extra extra_proxy \
-    --extra semantic-router \
-    --python python3
-
-# Copy full source tree
 COPY . .
 
-# Build Admin UI (always rebuild to ensure latest frontend code)
+# Build Legacy Admin UI (npm install 已在 base 中完成，只需 build)
 RUN cd ui/litellm-dashboard && \
     chmod +x ./build_ui.sh && \
-    npm install && \
     npm run build && \
     rm -rf ../../litellm/proxy/_experimental/out/* && \
     cp -r ./out/* ../../litellm/proxy/_experimental/out/ && \
     rm -rf ./out && \
     cd ../..
 
-# Install project and workspace packages (fast - deps already cached)
+# Install project and workspace packages (fast — deps already in base .venv)
 RUN uv sync --frozen --no-default-groups --no-editable \
     --extra proxy \
     --extra proxy-runtime \
@@ -70,32 +33,10 @@ RUN prisma generate --schema=./schema.prisma
 RUN sed -i 's/\r$//' docker/entrypoint.sh && chmod +x docker/entrypoint.sh && \
     sed -i 's/\r$//' docker/prod_entrypoint.sh && chmod +x docker/prod_entrypoint.sh
 
-# Runtime stage
-FROM $LITELLM_RUNTIME_IMAGE AS runtime
-
-USER root
-
-RUN apk add --no-cache bash openssl tzdata nodejs npm python3 libsndfile && \
-    npm install -g npm@11.14.0 tar@7.5.11 glob@13.0.6 @isaacs/brace-expansion@5.0.1 brace-expansion@5.0.5 minimatch@10.2.4 diff@8.0.3 picomatch@4.0.4 && \
-    GLOBAL="$(npm root -g)" && \
-    for pkg in tar glob @isaacs/brace-expansion brace-expansion minimatch diff picomatch; do \
-        name="${pkg##*/}"; \
-        find "$GLOBAL/npm" -type d -name "$name" -path "*/node_modules/$pkg" | while read d; do \
-            rm -rf "$d" && cp -rL "$GLOBAL/$pkg" "$d"; \
-        done; \
-    done && \
-    npm cache clean --force && \
-    { apk del --no-cache npm 2>/dev/null || true; }
-
-WORKDIR /app
-ENV PATH="/app/.venv/bin:${PATH}"
+# ==================== Runtime Stage ====================
+FROM $LITELLM_BASE_IMAGE AS runtime
 
 COPY --from=builder /app /app
-# Prisma binaries live in $HOME/.cache (default prisma-python location),
-# which is /root/.cache here. Copy only the Prisma subdirs — copying the
-# whole /root/.cache drags in the uv build cache (~660 MB, includes a
-# setuptools wheel that surfaces as a CVE finding even though it's not
-# on the runtime sys.path).
 COPY --from=builder /root/.cache/prisma /root/.cache/prisma
 COPY --from=builder /root/.cache/prisma-python /root/.cache/prisma-python
 

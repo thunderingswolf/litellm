@@ -125,3 +125,5 @@ crash.*.log
 /deploy-ha/postgres/
 /deploy-ha/prometheus/
 /deploy-ha/scripts/
+/ztmp/
+/submit/
