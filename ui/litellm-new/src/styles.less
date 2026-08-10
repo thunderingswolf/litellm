@@ -1,0 +1,262 @@
+@import "ng-zorro-antd/ng-zorro-antd.less";
+
+/* 天融信红主题变量覆盖（必须在 ng-zorro-antd 导入之后定义，Less 变量懒加载） */
+@primary-color: #c41e24;
+@primary-color-hover: #a3181d;
+@layout-header-background: #fff;
+@layout-sider-background: #1a1a2e;
+@menu-dark-bg: #1a1a2e;
+@menu-dark-item-active-bg: #c41e24;
+@menu-dark-item-hover-bg: rgba(196, 30, 36, 0.15);
+@menu-dark-color: #a6b3c9;
+@menu-dark-highlight-color: #fff;
+@border-radius-base: 4px;
+@card-radius: 8px;
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: #f0f2f5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page-title {
+  font-size: 20px;
+  font-weight: 500;
+  color: #1a1a2e;
+  margin-bottom: 24px;
+}
+
+.ant-card {
+  border-radius: @card-radius;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.ant-table {
+  background: #fff;
+  border-radius: @card-radius;
+}
+
+.ant-btn-primary {
+  background: @primary-color;
+  border-color: @primary-color;
+}
+
+.ant-btn-primary:hover {
+  background: @primary-color-hover;
+  border-color: @primary-color-hover;
+}
+
+.ant-pagination-item-active {
+  border-color: @primary-color;
+  background: @primary-color;
+}
+
+.ant-pagination-item-active a {
+  color: #fff;
+}
+
+.ant-input:focus,
+.ant-input-focused,
+.ant-picker-focused,
+.ant-select-focused .ant-select-selector {
+  border-color: @primary-color;
+  box-shadow: 0 0 0 2px rgba(196, 30, 36, 0.2);
+}
+
+.ant-form-item-label > label {
+  font-weight: 500;
+}
+
+.ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: @primary-color;
+}
+
+.ant-tabs-ink-bar {
+  background: @primary-color;
+}
+
+.ant-tag-red {
+  color: @primary-color;
+  background: rgba(196, 30, 36, 0.06);
+  border-color: rgba(196, 30, 36, 0.2);
+}
+
+.ant-statistic-title {
+  color: #666;
+}
+
+.ant-statistic-content {
+  color: #1a1a2e;
+}
+
+/* 天融信红主题组件统一覆盖 */
+
+.ant-checkbox-checked .ant-checkbox-inner {
+  background-color: @primary-color;
+  border-color: @primary-color;
+}
+
+.ant-checkbox-indeterminate .ant-checkbox-inner::after {
+  background-color: @primary-color;
+}
+
+.ant-radio-checked .ant-radio-inner {
+  border-color: @primary-color;
+}
+
+.ant-radio-inner::after {
+  background-color: @primary-color;
+}
+
+.ant-switch-checked {
+  background-color: @primary-color;
+}
+
+.ant-slider-track {
+  background-color: @primary-color;
+}
+
+.ant-slider-handle {
+  border-color: @primary-color;
+}
+
+.ant-slider-handle:focus {
+  box-shadow: 0 0 0 5px rgba(196, 30, 36, 0.12);
+}
+
+.ant-picker-cell-selected .ant-picker-cell-inner,
+.ant-picker-cell-range-start .ant-picker-cell-inner,
+.ant-picker-cell-range-end .ant-picker-cell-inner {
+  background: @primary-color;
+}
+
+.ant-picker-cell-today .ant-picker-cell-inner::before {
+  border-color: @primary-color;
+}
+
+.ant-picker-today-btn {
+  color: @primary-color;
+}
+
+.ant-picker-today-btn:hover {
+  color: @primary-color-hover;
+}
+
+.ant-steps-item-process .ant-steps-item-icon {
+  background: @primary-color;
+  border-color: @primary-color;
+}
+
+.ant-steps-item-finish .ant-steps-item-icon {
+  border-color: @primary-color;
+  color: @primary-color;
+}
+
+.ant-steps-item-finish .ant-steps-item-tail::after {
+  background-color: @primary-color;
+}
+
+.ant-dropdown-menu-item-selected,
+.ant-dropdown-menu-submenu-title-selected {
+  color: @primary-color;
+  background-color: rgba(196, 30, 36, 0.06);
+}
+
+.ant-menu-item-selected,
+.ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: @primary-color;
+}
+
+.ant-menu:not(.ant-menu-horizontal) .ant-menu-item-selected {
+  background-color: rgba(196, 30, 36, 0.06);
+}
+
+.ant-tree-node-selected {
+  background-color: rgba(196, 30, 36, 0.06);
+}
+
+.ant-list-item-meta-title > a:hover {
+  color: @primary-color;
+}
+
+.ant-transfer-list-content-item-checked {
+  background-color: rgba(196, 30, 36, 0.06);
+}
+
+.ant-timeline-item-head-red {
+  color: @primary-color;
+  border-color: @primary-color;
+}
+
+.ant-anchor-link-title-active,
+.ant-anchor-link-title:hover {
+  color: @primary-color;
+}
+
+.ant-anchor-ink-ball {
+  border-color: @primary-color;
+}
+
+.ant-badge-status-processing {
+  background-color: @primary-color;
+}
+
+.ant-badge-status-processing::after {
+  border-color: @primary-color;
+}
+
+.ant-btn-link {
+  color: @primary-color;
+}
+
+.ant-btn-link:hover {
+  color: @primary-color-hover;
+}
+
+.ant-spin {
+  color: @primary-color;
+}
+
+.ant-progress-bg {
+  background-color: @primary-color;
+}
+
+.ant-progress-status-success .ant-progress-bg {
+  background-color: #52c41a;
+}
+
+.ant-progress-status-exception .ant-progress-bg {
+  background-color: #ff4d4f;
+}
+
+.ant-result-success .ant-result-icon > .anticon {
+  color: #52c41a;
+}
+
+.ant-result-error .ant-result-icon > .anticon {
+  color: #ff4d4f;
+}
+
+.ant-result-info .ant-result-icon > .anticon {
+  color: @primary-color;
+}
+
+.ant-alert-info {
+  background-color: rgba(196, 30, 36, 0.06);
+  border-color: rgba(196, 30, 36, 0.3);
+}
+
+.ant-alert-info .ant-alert-icon {
+  color: @primary-color;
+}
+
+.ant-notification-notice-icon-info {
+  color: @primary-color;
+}
+
+.ant-message-info .anticon,
+.ant-message-loading .anticon {
+  color: @primary-color;
+}

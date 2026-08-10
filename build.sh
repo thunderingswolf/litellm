@@ -13,11 +13,15 @@
 set -e
 
 # ==================== 配置区域 ====================
-# 修改版本标签即可重新构建不同版本，所有镜像共享同一标签
-IMAGE_TAG="main-stable-260809"
+# 修改版本标签即可重新构建不同版本
+# 基础镜像版本（固定为260809，非必要不重新构建基础镜像）
+BASE_IMAGE_TAG="main-stable-260809"
+# 主镜像和新UI镜像版本
+# 测试版本按 260810-1、-2、-3 累计，每次构建前手动递增
+IMAGE_TAG="main-stable-260810-1"
 
-IMAGE_BASE="docker.tsaas.tdev/tschub/berriai/litellm-base:${IMAGE_TAG}"
-IMAGE_BASE_BUILDER="docker.tsaas.tdev/tschub/berriai/litellm-base-builder:${IMAGE_TAG}"
+IMAGE_BASE="docker.tsaas.tdev/tschub/berriai/litellm-base:${BASE_IMAGE_TAG}"
+IMAGE_BASE_BUILDER="docker.tsaas.tdev/tschub/berriai/litellm-base-builder:${BASE_IMAGE_TAG}"
 IMAGE_MAIN="docker.tsaas.tdev/tschub/berriai/litellm:${IMAGE_TAG}"
 IMAGE_NEWUI="docker.tsaas.tdev/tschub/berriai/litellm-newui:${IMAGE_TAG}"
 
@@ -131,13 +135,24 @@ build_newui_image() {
         exit 1
     fi
 
+    echo "🚀 使用本地 Node 环境构建 Angular 应用..."
+    cd ./ui/litellm-new
+    if ! command -v node &> /dev/null; then
+        echo "❌ 错误: 本地未找到 node 命令"
+        exit 1
+    fi
+    echo "Node 版本: $(node --version)"
+    npx ng build --configuration production
+    cd ../..
+
     BUILD_CMD="docker build"
     if [ "${NO_CACHE}" = true ]; then
         BUILD_CMD="${BUILD_CMD} --no-cache"
     fi
     BUILD_CMD="${BUILD_CMD} -t ${IMAGE_NEWUI} -f ./ui/litellm-new/Dockerfile ./ui/litellm-new"
 
-    echo "🚀 开始构建新 UI 镜像..."
+    echo ""
+    echo "🚀 开始构建新 UI Docker 镜像..."
     echo "执行命令: ${BUILD_CMD}"
     echo ""
 
@@ -281,7 +296,12 @@ main() {
     echo "📦 镜像构建完成清单"
     echo "========================================="
     docker images | grep -E "REPOSITORY|tschub/berriai/litellm" | grep "${IMAGE_TAG}" || true
-echo ""
+    echo ""
+    echo "========================================="
+    echo ""
+    echo "🧹 清理 dangling 镜像..."
+    docker image prune -f || true
+    echo ""
     echo "========================================="
     echo ""
     echo "💡 部署提示:"

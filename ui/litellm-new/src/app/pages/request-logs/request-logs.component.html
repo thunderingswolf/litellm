@@ -1,0 +1,112 @@
+<div class="request-logs">
+  <h2 class="page-title">大模型访问记录</h2>
+  <nz-card class="filter-card">
+    <form nz-form [formGroup]="filterForm" (ngSubmit)="onSearch()">
+      <div nz-row [nzGutter]="[16, 16]">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="6">
+          <nz-form-item>
+            <nz-form-label>日期范围</nz-form-label>
+            <nz-form-control>
+              <nz-range-picker formControlName="dateRange" style="width: 100%"></nz-range-picker>
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
+          <nz-form-item>
+            <nz-form-label>模型</nz-form-label>
+            <nz-form-control>
+              <input nz-input formControlName="model" placeholder="模型名称" />
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+          <nz-form-item>
+            <nz-form-label>状态</nz-form-label>
+            <nz-form-control>
+              <nz-select formControlName="status" nzPlaceHolder="全部" style="width: 100%;">
+                <nz-option nzLabel="全部" nzValue=""></nz-option>
+                <nz-option nzLabel="成功" nzValue="success"></nz-option>
+                <nz-option nzLabel="失败" nzValue="failure"></nz-option>
+              </nz-select>
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="24" [nzLg]="4" class="filter-btn-col">
+          <nz-form-item>
+            <nz-form-control>
+              <button nz-button nzType="primary" type="submit">
+                <span nz-icon nzType="search"></span> 查询
+              </button>
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+      </div>
+    </form>
+  </nz-card>
+
+  <nz-card style="margin-top: 24px;">
+    <nz-table
+      #table
+      [nzData]="logs"
+      [nzLoading]="loading"
+      [nzShowPagination]="false"
+      nzSize="small"
+      [nzScroll]="{ x: '1200px' }"
+    >
+      <thead>
+        <tr>
+          <th>请求时间</th>
+          <th>模型</th>
+          <th>消耗金额</th>
+          <th>Token数</th>
+          <th>状态</th>
+          <th>耗时(ms)</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let log of table.data">
+          <td>{{ log.startTime | date:'yyyy-MM-dd HH:mm:ss' }}</td>
+          <td>{{ log.model }}</td>
+          <td>&#36;{{ log.spend | number:'1.6' }}</td>
+          <td>{{ log.total_tokens || 0 }}</td>
+          <td>
+            <nz-tag [nzColor]="log.status === 'success' ? 'success' : 'error'">
+              {{ log.status || 'unknown' }}
+            </nz-tag>
+          </td>
+          <td>{{ log.request_duration_ms || '-' }}</td>
+          <td>
+            <button nz-button nzType="link" nzSize="small" (click)="showDetail(log)">详情</button>
+          </td>
+        </tr>
+      </tbody>
+    </nz-table>
+    <div style="margin-top: 16px; text-align: right;">
+      <nz-pagination
+        [nzPageIndex]="page"
+        [nzTotal]="total"
+        [nzPageSize]="pageSize"
+        [nzShowSizeChanger]="true"
+        [nzPageSizeOptions]="[20, 50, 100]"
+        (nzPageIndexChange)="onPageChange($event)"
+        (nzPageSizeChange)="onPageSizeChange($event)"
+      ></nz-pagination>
+    </div>
+  </nz-card>
+
+  <nz-card *ngIf="selectedLog" style="margin-top: 24px;" nzTitle="请求详情" nzType="inner">
+    <nz-descriptions nzBordered nzSize="small" [nzColumn]="2">
+      <nz-descriptions-item nzTitle="Request ID">{{ selectedLog.request_id }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="模型">{{ selectedLog.model }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="用户">{{ selectedLog.user || '-' }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="团队">{{ selectedLog.team_id || '-' }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="Prompt Tokens">{{ selectedLog.prompt_tokens || 0 }}</nz-descriptions-item>
+      <nz-descriptions-item nzTitle="Completion Tokens">{{ selectedLog.completion_tokens || 0 }}</nz-descriptions-item>
+    </nz-descriptions>
+    <div style="margin-top: 16px;" *ngIf="selectedLog.metadata">
+      <p><strong>Metadata:</strong></p>
+      <pre>{{ selectedLog.metadata | json }}</pre>
+    </div>
+  </nz-card>
+</div>

@@ -1,0 +1,117 @@
+<div class="audit-logs">
+  <h2 class="page-title">审计日志</h2>
+  <nz-card class="filter-card">
+    <form nz-form [formGroup]="filterForm" (ngSubmit)="onSearch()">
+      <div nz-row [nzGutter]="[16, 16]">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
+          <nz-form-item>
+            <nz-form-label>日期范围</nz-form-label>
+            <nz-form-control>
+              <nz-range-picker formControlName="dateRange" style="width: 100%"></nz-range-picker>
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+          <nz-form-item>
+            <nz-form-label>操作类型</nz-form-label>
+            <nz-form-control>
+              <nz-select formControlName="action" nzPlaceHolder="全部" style="width: 100%;">
+                <nz-option nzLabel="全部" nzValue=""></nz-option>
+                <nz-option nzLabel="创建" nzValue="created"></nz-option>
+                <nz-option nzLabel="更新" nzValue="updated"></nz-option>
+                <nz-option nzLabel="删除" nzValue="deleted"></nz-option>
+              </nz-select>
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
+          <nz-form-item>
+            <nz-form-label>表名</nz-form-label>
+            <nz-form-control>
+              <input nz-input formControlName="tableName" placeholder="如 litellm_teamtable" />
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
+          <nz-form-item>
+            <nz-form-label>操作人</nz-form-label>
+            <nz-form-control>
+              <input nz-input formControlName="changedBy" placeholder="用户ID" />
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="24" [nzLg]="4" class="filter-btn-col">
+          <nz-form-item>
+            <nz-form-control>
+              <button nz-button nzType="primary" type="submit">
+                <span nz-icon nzType="search"></span> 查询
+              </button>
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+      </div>
+    </form>
+  </nz-card>
+
+  <nz-card style="margin-top: 24px;">
+    <nz-table
+      #table
+      [nzData]="logs"
+      [nzLoading]="loading"
+      [nzShowPagination]="false"
+      nzSize="small"
+    >
+      <thead>
+        <tr>
+          <th nzWidth="60px"></th>
+          <th>时间</th>
+          <th>操作人</th>
+          <th>操作类型</th>
+          <th>对象类型</th>
+          <th>对象ID</th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let log of table.data">
+          <tr>
+            <td [nzExpand]="expandedId === log.id" (nzExpandChange)="toggleExpand(log.id)"></td>
+            <td>{{ log.updated_at | date:'yyyy-MM-dd HH:mm:ss' }}</td>
+            <td>{{ log.changed_by }}</td>
+            <td>
+              <nz-tag [nzColor]="getActionColor(log.action)">{{ log.action }}</nz-tag>
+            </td>
+            <td>{{ log.table_name }}</td>
+            <td>{{ log.object_id }}</td>
+          </tr>
+          <tr [nzExpand]="expandedId === log.id">
+            <td colspan="6" style="padding: 0;">
+              <nz-card nzType="inner" nzSize="small" style="margin: 8px 16px;">
+                <div nz-row [nzGutter]="[24, 12]">
+                  <div nz-col [nzSpan]="12" *ngIf="log.before_value">
+                    <p><strong>变更前:</strong></p>
+                    <pre>{{ parseJson(log.before_value) | json }}</pre>
+                  </div>
+                  <div nz-col [nzSpan]="12" *ngIf="log.updated_values">
+                    <p><strong>变更后:</strong></p>
+                    <pre>{{ parseJson(log.updated_values) | json }}</pre>
+                  </div>
+                </div>
+              </nz-card>
+            </td>
+          </tr>
+        </ng-container>
+      </tbody>
+    </nz-table>
+    <div style="margin-top: 16px; text-align: right;">
+      <nz-pagination
+        [nzPageIndex]="page"
+        [nzTotal]="total"
+        [nzPageSize]="pageSize"
+        [nzShowSizeChanger]="true"
+        [nzPageSizeOptions]="[20, 50, 100]"
+        (nzPageIndexChange)="onPageChange($event)"
+        (nzPageSizeChange)="onPageSizeChange($event)"
+      ></nz-pagination>
+    </div>
+  </nz-card>
+</div>

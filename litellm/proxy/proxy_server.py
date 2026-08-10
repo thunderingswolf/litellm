@@ -326,6 +326,7 @@ from litellm.proxy.health_check import (
     perform_health_check,
 )
 from litellm.proxy.health_endpoints._health_endpoints import router as health_router
+from litellm.proxy.ui_audit_endpoints import router as ui_audit_router
 from litellm.proxy.hooks.model_max_budget_limiter import (
     _PROXY_VirtualKeyModelMaxBudgetLimiter,
 )
@@ -1591,6 +1592,7 @@ try:
     )
     # print(f"mounted _next at {server_root_path}/ui/_next")
 
+    app.include_router(ui_audit_router, prefix="/ui")
     app.mount("/ui", StaticFiles(directory=ui_path, html=True), name="ui")
 
     def _restructure_ui_html_files(ui_root: str) -> None:

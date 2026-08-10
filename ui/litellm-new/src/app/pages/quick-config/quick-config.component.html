@@ -1,0 +1,97 @@
+<div class="quick-config">
+  <div class="page-header">
+    <h2 class="page-title">快速配置</h2>
+    <button nz-button nzType="primary" (click)="openModal('create')">
+      <span nz-icon nzType="plus"></span> 新建配置
+    </button>
+  </div>
+
+  <nz-card>
+    <nz-table #configTable [nzData]="configs" nzSize="small" [nzLoading]="loading">
+      <thead>
+        <tr>
+          <th>凭证名称</th>
+          <th>分组名称</th>
+          <th>模型</th>
+          <th>API Base</th>
+          <th style="width: 140px;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let item of configTable.data">
+          <td>{{ item.credential?.credential_name || '-' }}</td>
+          <td>{{ item.team.team_alias }}</td>
+          <td>
+            <nz-tag *ngFor="let m of item.team.models">{{ m }}</nz-tag>
+          </td>
+          <td>{{ item.credential?.credential_values?.['api_base'] || '-' }}</td>
+          <td>
+            <button nz-button nzType="link" nzSize="small" (click)="openModal('edit', item)">
+              <span nz-icon nzType="edit"></span> 编辑
+            </button>
+            <button nz-button nzType="link" nzDanger nzSize="small" (click)="onDelete(item)">
+              <span nz-icon nzType="delete"></span> 删除
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </nz-table>
+  </nz-card>
+
+  <nz-modal [(nzVisible)]="modalVisible" [nzTitle]="modalTitle" (nzOnCancel)="closeModal()" [nzFooter]="null">
+    <ng-container *nzModalContent>
+      <form nz-form [formGroup]="configForm" (ngSubmit)="onSubmit()">
+        <div nz-row [nzGutter]="[24, 16]">
+          <div nz-col [nzSpan]="12">
+            <nz-form-item>
+              <nz-form-label nzRequired>凭证名称</nz-form-label>
+              <nz-form-control nzErrorTip="请输入凭证名称">
+                <input nz-input formControlName="credentialName" placeholder="如 deepseek-cred-1" />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+          <div nz-col [nzSpan]="12">
+            <nz-form-item>
+              <nz-form-label nzRequired>API Base</nz-form-label>
+              <nz-form-control nzErrorTip="请输入API Base地址">
+                <input nz-input formControlName="apiBase" placeholder="如 https://api.deepseek.com" />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+          <div nz-col [nzSpan]="12">
+            <nz-form-item>
+              <nz-form-label nzRequired>API Key</nz-form-label>
+              <nz-form-control nzErrorTip="请输入API Key">
+                <input nz-input formControlName="apiKey" placeholder="供应商提供的API Key" />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+          <div nz-col [nzSpan]="24">
+            <nz-form-item>
+              <nz-form-label nzRequired>分组名称</nz-form-label>
+              <nz-form-control nzErrorTip="请输入分组名称">
+                <input nz-input formControlName="teamName" placeholder="如 研发一组" />
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+          <div nz-col [nzSpan]="24">
+            <nz-form-item>
+              <nz-form-label nzRequired>模型</nz-form-label>
+              <nz-form-control nzErrorTip="请至少选择一个模型">
+                <nz-select formControlName="models" nzMode="multiple" nzPlaceHolder="请选择模型" style="width: 100%;">
+                  <nz-option *ngFor="let m of builtinModels" [nzLabel]="m" [nzValue]="m"></nz-option>
+                </nz-select>
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button nz-button type="button" (click)="closeModal()">取消</button>
+          <button nz-button nzType="primary" type="submit" [nzLoading]="submitting" [disabled]="configForm.invalid">
+            保存
+          </button>
+        </div>
+      </form>
+    </ng-container>
+  </nz-modal>
+</div>

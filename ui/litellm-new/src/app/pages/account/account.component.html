@@ -1,0 +1,57 @@
+<div class="account-page">
+  <h2 class="page-title">账号信息</h2>
+  <nz-spin [nzSpinning]="loading">
+    <nz-card title="基本信息" class="info-card">
+      <nz-descriptions nzBordered nzSize="small" [nzColumn]="2">
+        <nz-descriptions-item nzTitle="用户ID">{{ userInfo?.user_id || '-' }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="角色">管理员</nz-descriptions-item>
+      </nz-descriptions>
+    </nz-card>
+
+    <nz-card *ngIf="userInfo?.teams?.length" title="所属团队" class="info-card" style="margin-top: 24px;">
+      <nz-table #teamTable [nzData]="userInfo!.teams || []" nzSize="small">
+        <thead>
+          <tr>
+            <th>团队ID</th>
+            <th>分组名称</th>
+            <th>模型</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let t of teamTable.data">
+            <td>{{ t.team_id }}</td>
+            <td>{{ t.team_alias }}</td>
+            <td>
+              <nz-tag *ngFor="let m of t.models">{{ m }}</nz-tag>
+            </td>
+          </tr>
+        </tbody>
+      </nz-table>
+    </nz-card>
+
+    <nz-card *ngIf="userInfo?.keys?.length" title="API Keys" class="info-card" style="margin-top: 24px;">
+      <nz-table #keyTable [nzData]="userInfo!.keys || []" nzSize="small">
+        <thead>
+          <tr>
+            <th>Key</th>
+            <th>团队ID</th>
+            <th>消耗</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let k of keyTable.data">
+            <td>{{ k.token | slice:0:24 }}...</td>
+            <td>{{ k.team_id || '-' }}</td>
+            <td>${{ k.spend || 0 | number:'1.6' }}</td>
+          </tr>
+        </tbody>
+      </nz-table>
+    </nz-card>
+
+    <div class="logout-row">
+      <button nz-button nzType="primary" nzDanger (click)="logout()">
+        <span nz-icon nzType="logout"></span> 退出登录
+      </button>
+    </div>
+  </nz-spin>
+</div>
