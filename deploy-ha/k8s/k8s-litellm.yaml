@@ -62,28 +62,10 @@ data:
         # ACL：区分健康检查路径
         acl is_health path /health/liveliness
 
-        # ACL：透明代理路径
-        acl is_deepseek path_beg /deepseek/
-        acl is_qwen     path_beg /qwen/
-        acl is_glm      path_beg /glm/
-        acl is_kimi     path_beg /kimi/
-        acl is_tencent         path_beg /tencent/
-        acl is_tencent_personal path_beg /tencent-personal/
-        acl is_tencent_lkeap   path_beg /tencent-lkeap/
-
         # 限流：每 IP 每秒 100 个请求（健康检查路径除外）
         stick-table type ip size 100k expire 30s store http_req_rate(1s)
         http-request track-sc0 src
         http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 } !is_health
-
-        # 白名单透明代理路由
-        use_backend deepseek_backend if is_deepseek
-        use_backend qwen_backend     if is_qwen
-        use_backend glm_backend      if is_glm
-        use_backend kimi_backend     if is_kimi
-        use_backend tencent_backend          if is_tencent
-        use_backend tencent_personal_backend if is_tencent_personal
-        use_backend tencent_lkeap_backend    if is_tencent_lkeap
 
         default_backend litellm_backend
 
@@ -94,73 +76,6 @@ data:
         http-check expect status 200
 
         server litellm1 litellm:4000 check inter 10s fall 3 rise 2
-
-    # ============================================================
-    # 白名单目标后端（透明代理）
-    # ============================================================
-
-    # DeepSeek
-    # 官方地址: https://api.deepseek.com
-    # 使用方式: base_url="https://<代理IP>/deepseek"
-    backend deepseek_backend
-        default-server maxconn 100
-        http-request set-path %[path,regsub(^/deepseek/,/)]
-        http-request set-header Host api.deepseek.com
-        server target api.deepseek.com:443 ssl init-addr none verify none sni str(api.deepseek.com)
-
-    # 通义千问 (Qwen)
-    # 官方地址: https://dashscope.aliyuncs.com/compatible-mode
-    backend qwen_backend
-        default-server maxconn 100
-        http-request set-path %[path,regsub(^/qwen/,/compatible-mode/)]
-        http-request set-header Host dashscope.aliyuncs.com
-        server target dashscope.aliyuncs.com:443 ssl init-addr none verify none sni str(dashscope.aliyuncs.com)
-
-    # 智谱 (GLM)
-    # 官方地址: https://open.bigmodel.cn/api/paas/v4
-    backend glm_backend
-        default-server maxconn 100
-        http-request set-path %[path,regsub(^/glm/v1/,/api/paas/v4/)] if { path_beg /glm/v1/ }
-        http-request set-path %[path,regsub(^/glm/,/api/paas/v4/)] if !{ path_beg /glm/v1/ }
-        http-request set-header Host open.bigmodel.cn
-        server target open.bigmodel.cn:443 ssl init-addr none verify none sni str(open.bigmodel.cn)
-
-    # Kimi (Moonshot)
-    # 官方地址: https://api.moonshot.cn
-    backend kimi_backend
-        default-server maxconn 100
-        http-request set-path %[path,regsub(^/kimi/,/)]
-        http-request set-header Host api.moonshot.cn
-        server target api.moonshot.cn:443 ssl init-addr none verify none sni str(api.moonshot.cn)
-
-    # 腾讯云 TokenHub（企业版）
-    # 官方地址: https://tokenhub.tencentmaas.com
-    # 使用方式: base_url="https://<代理IP>/tencent"
-    backend tencent_backend
-        default-server maxconn 100
-        http-request set-path %[path,regsub(^/tencent/,/)]
-        http-request set-header Host tokenhub.tencentmaas.com
-        server target tokenhub.tencentmaas.com:443 ssl init-addr none verify none sni str(tokenhub.tencentmaas.com)
-
-    # 腾讯云 Token Plan（个人版）
-    # 官方地址: https://api.lkeap.cloud.tencent.com
-    # 使用方式: base_url="https://<代理IP>/tencent-personal"
-    # 注意: 个人版路径前缀为 /plan/v3，需将 /tencent-personal/v1/ 或 /tencent-personal/ 重写为 /plan/v3/
-    backend tencent_personal_backend
-        default-server maxconn 100
-        http-request set-path %[path,regsub(^/tencent-personal/v1/,/plan/v3/)] if { path_beg /tencent-personal/v1/ }
-        http-request set-path %[path,regsub(^/tencent-personal/,/plan/v3/)] if !{ path_beg /tencent-personal/v1/ }
-        http-request set-header Host api.lkeap.cloud.tencent.com
-        server target api.lkeap.cloud.tencent.com:443 ssl init-addr none verify none sni str(api.lkeap.cloud.tencent.com)
-
-    # 腾讯云 知识引擎原子能力 LKEAP（按量计费）
-    # 官方地址: https://api.lkeap.cloud.tencent.com/v1
-    # 使用方式: base_url="https://<代理IP>/tencent-lkeap"
-    backend tencent_lkeap_backend
-        default-server maxconn 100
-        http-request set-path %[path,regsub(^/tencent-lkeap/,/)]
-        http-request set-header Host api.lkeap.cloud.tencent.com
-        server target api.lkeap.cloud.tencent.com:443 ssl init-addr none verify none sni str(api.lkeap.cloud.tencent.com)
 
 
 ---

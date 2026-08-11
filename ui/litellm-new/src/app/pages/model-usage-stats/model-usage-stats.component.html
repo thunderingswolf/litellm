@@ -1,0 +1,247 @@
+<div class="page-container">
+  <!-- 页面标题与控制栏 -->
+  <div class="page-header">
+    <h2 class="page-title">用量统计</h2>
+    <div class="controls">
+      <form nz-form nzLayout="inline">
+        <nz-form-item>
+          <nz-form-label>时间范围 <span class="date-hint-inline">（默认最近7天）</span></nz-form-label>
+          <nz-form-control>
+            <nz-range-picker
+              [(ngModel)]="dateRange"
+              [ngModelOptions]="{standalone: true}"
+              (ngModelChange)="onDateChange($event)"
+              [nzAllowClear]="false"
+              [nzShowToday]="false"
+              nzPlacement="bottomLeft">
+            </nz-range-picker>
+          </nz-form-control>
+        </nz-form-item>
+        <nz-form-item>
+          <nz-form-label>团队</nz-form-label>
+          <nz-form-control>
+            <nz-select
+              nzMode="multiple"
+              nzPlaceHolder="全部"
+              [(ngModel)]="selectedTeamIds"
+              [ngModelOptions]="{standalone: true}"
+              style="min-width: 200px;"
+              [nzMaxTagCount]="2">
+              <nz-option *ngFor="let team of teams" [nzValue]="team.team_id" [nzLabel]="team.team_alias || team.team_id"></nz-option>
+            </nz-select>
+          </nz-form-control>
+        </nz-form-item>
+      </form>
+      <button nz-button nzType="primary" (click)="onSearch()">
+        <span nz-icon nzType="search" nzTheme="outline"></span>
+        查询
+      </button>
+      <button nz-button nzType="primary" (click)="exportData()">
+        <span nz-icon nzType="download" nzTheme="outline"></span>
+        导出数据
+      </button>
+    </div>
+  </div>
+
+  <!-- 加载状态 -->
+  <div *ngIf="loading" class="loading-wrap">
+    <nz-spin nzTip="{{ loadingProgress }}"></nz-spin>
+  </div>
+
+  <!-- 无数据提示 -->
+  <nz-alert
+    *ngIf="!loading && !dailyData.length"
+    nzType="info"
+    nzMessage="暂无数据"
+    nzDescription="所选日期范围内没有找到模型调用数据">
+  </nz-alert>
+
+  <!-- 数据展示区域 -->
+  <div *ngIf="!loading && dailyData.length" class="data-content">
+    <!-- 概览统计卡片 -->
+    <div class="stats-row" nz-row [nzGutter]="16">
+      <div nz-col [nzXs]="12" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+        <nz-card class="stat-card">
+          <nz-statistic [nzValue]="metadata?.total_api_requests || 0" nzTitle="总请求数"></nz-statistic>
+        </nz-card>
+      </div>
+      <div nz-col [nzXs]="12" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+        <nz-card class="stat-card stat-success">
+          <nz-statistic [nzValue]="metadata?.total_successful_requests || 0" nzTitle="成功请求数"></nz-statistic>
+        </nz-card>
+      </div>
+      <div nz-col [nzXs]="12" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+        <nz-card class="stat-card stat-error">
+          <nz-statistic [nzValue]="metadata?.total_failed_requests || 0" nzTitle="失败请求数"></nz-statistic>
+        </nz-card>
+      </div>
+      <div nz-col [nzXs]="12" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+        <nz-card class="stat-card">
+          <nz-statistic [nzValue]="metadata?.total_tokens || 0" nzTitle="总Tokens消耗"></nz-statistic>
+        </nz-card>
+      </div>
+      <div nz-col [nzXs]="12" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+        <nz-card class="stat-card stat-blue">
+          <nz-statistic [nzValue]="metadata?.total_prompt_tokens || 0" nzTitle="输入Tokens消耗"></nz-statistic>
+        </nz-card>
+      </div>
+      <div nz-col [nzXs]="12" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+        <nz-card class="stat-card stat-cyan">
+          <nz-statistic [nzValue]="metadata?.total_completion_tokens || 0" nzTitle="输出Tokens消耗"></nz-statistic>
+        </nz-card>
+      </div>
+    </div>
+
+    <!-- 趋势图表 -->
+    <div class="chart-row" nz-row [nzGutter]="16">
+      <div nz-col [nzSpan]="24" [nzLg]="12">
+        <nz-card nzTitle="每日Tokens消耗趋势" class="chart-card">
+          <div echarts [options]="tokensTrendOption" class="chart-container"></div>
+        </nz-card>
+      </div>
+      <div nz-col [nzSpan]="24" [nzLg]="12">
+        <nz-card nzTitle="每日请求数趋势" class="chart-card">
+          <div echarts [options]="requestsTrendOption" class="chart-container"></div>
+        </nz-card>
+      </div>
+    </div>
+
+    <!-- 模型维度 -->
+    <div class="section-title">模型维度统计</div>
+    <div class="chart-row" nz-row [nzGutter]="16">
+      <div nz-col [nzSpan]="24" [nzLg]="10">
+        <nz-card nzTitle="模型Tokens消耗排行" class="chart-card">
+          <div echarts [options]="topModelsOption" class="chart-container"></div>
+        </nz-card>
+      </div>
+      <div nz-col [nzSpan]="24" [nzLg]="14">
+        <nz-card nzTitle="模型明细" class="table-card">
+          <nz-table
+            #modelTable
+            [nzData]="modelStats"
+            [nzPageSize]="modelTablePageSize"
+            [(nzPageIndex)]="modelTablePage"
+            nzSize="small"
+            nzShowPagination
+            nzShowSizeChanger
+            [nzPageSizeOptions]="[10, 20, 50]">
+            <thead>
+              <tr>
+                <th>模型名称</th>
+                <th nzWidth="100px">请求数</th>
+                <th nzWidth="100px" class="text-success">成功</th>
+                <th nzWidth="100px" class="text-error">失败</th>
+                <th nzWidth="120px">Tokens消耗</th>
+                <th nzWidth="120px">输入</th>
+                <th nzWidth="120px">输出</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of modelTable.data">
+                <td>{{ item.name }}</td>
+                <td>{{ item.apiRequests | number }}</td>
+                <td class="text-success">{{ item.successfulRequests | number }}</td>
+                <td class="text-error">{{ item.failedRequests | number }}</td>
+                <td>{{ item.totalTokens | number }}</td>
+                <td>{{ item.promptTokens | number }}</td>
+                <td>{{ item.completionTokens | number }}</td>
+              </tr>
+            </tbody>
+          </nz-table>
+        </nz-card>
+      </div>
+    </div>
+
+    <!-- 团队维度 -->
+    <div class="section-title">团队维度统计</div>
+    <div class="chart-row" nz-row [nzGutter]="16">
+      <div nz-col [nzSpan]="24" [nzLg]="10">
+        <nz-card nzTitle="团队Tokens消耗排行" class="chart-card">
+          <div echarts [options]="topTeamsOption" class="chart-container"></div>
+        </nz-card>
+      </div>
+      <div nz-col [nzSpan]="24" [nzLg]="14">
+        <nz-card nzTitle="团队明细" class="table-card">
+          <nz-table
+            #teamTable
+            [nzData]="teamStats"
+            [nzPageSize]="teamTablePageSize"
+            [(nzPageIndex)]="teamTablePage"
+            nzSize="small"
+            nzShowPagination
+            nzShowSizeChanger
+            [nzPageSizeOptions]="[10, 20, 50]">
+            <thead>
+              <tr>
+                <th>团队名称</th>
+                <th nzWidth="100px">请求数</th>
+                <th nzWidth="100px" class="text-success">成功</th>
+                <th nzWidth="100px" class="text-error">失败</th>
+                <th nzWidth="120px">Tokens消耗</th>
+                <th nzWidth="120px">输入</th>
+                <th nzWidth="120px">输出</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of teamTable.data">
+                <td>{{ item.name }}</td>
+                <td>{{ item.apiRequests | number }}</td>
+                <td class="text-success">{{ item.successfulRequests | number }}</td>
+                <td class="text-error">{{ item.failedRequests | number }}</td>
+                <td>{{ item.totalTokens | number }}</td>
+                <td>{{ item.promptTokens | number }}</td>
+                <td>{{ item.completionTokens | number }}</td>
+              </tr>
+            </tbody>
+          </nz-table>
+        </nz-card>
+      </div>
+    </div>
+
+    <!-- Provider维度 -->
+    <div class="section-title">提供商维度统计</div>
+    <div class="chart-row" nz-row [nzGutter]="16">
+      <div nz-col [nzSpan]="24" [nzLg]="10">
+        <nz-card nzTitle="提供商用量分布" class="chart-card">
+          <div echarts [options]="providerPieOption" class="chart-container pie-chart"></div>
+        </nz-card>
+      </div>
+      <div nz-col [nzSpan]="24" [nzLg]="14">
+        <nz-card nzTitle="提供商明细" class="table-card">
+          <nz-table
+            #providerTable
+            [nzData]="providerStats"
+            [nzPageSize]="providerTablePageSize"
+            [(nzPageIndex)]="providerTablePage"
+            nzSize="small"
+            nzShowPagination
+            nzShowSizeChanger
+            [nzPageSizeOptions]="[10, 20, 50]">
+            <thead>
+              <tr>
+                <th>提供商</th>
+                <th nzWidth="100px">请求数</th>
+                <th nzWidth="100px" class="text-success">成功</th>
+                <th nzWidth="100px" class="text-error">失败</th>
+                <th nzWidth="120px">Tokens消耗</th>
+                <th nzWidth="120px">输入</th>
+                <th nzWidth="120px">输出</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of providerTable.data">
+                <td>{{ item.name }}</td>
+                <td>{{ item.apiRequests | number }}</td>
+                <td class="text-success">{{ item.successfulRequests | number }}</td>
+                <td class="text-error">{{ item.failedRequests | number }}</td>
+                <td>{{ item.totalTokens | number }}</td>
+                <td>{{ item.promptTokens | number }}</td>
+                <td>{{ item.completionTokens | number }}</td>
+              </tr>
+            </tbody>
+          </nz-table>
+        </nz-card>
+      </div>
+    </div>
+  </div>
+</div>

@@ -2,7 +2,7 @@ import { test as setup, expect } from '@playwright/test';
 import path from 'path';
 
 const authFile = path.join(__dirname, '.auth/user.json');
-const baseURL = 'https://localhost:18443/ui-new';
+const baseURL = 'http://localhost:4200';
 
 setup('authenticate', async ({ page }) => {
   setup.setTimeout(120000);

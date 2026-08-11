@@ -10,30 +10,34 @@ import { NzIconModule } from 'ng-zorro-antd/icon';
   template: `
     <div class="sidebar-header">
       <div class="logo">
-        <span class="logo-icon">L</span>
-        <span class="logo-text">LiteLLM 管理</span>
+        <span class="logo-icon">AI</span>
+        <span class="logo-text">天融信大模型网关系统</span>
       </div>
     </div>
     <ul nz-menu nzTheme="dark" nzMode="inline" class="sidebar-menu">
-      <li nz-menu-item nzMatchRouter routerLink="/dashboard">
-        <span nz-icon nzType="dashboard" nzTheme="outline"></span>
-        <span>仪表盘</span>
+      <li nz-menu-item nzMatchRouter routerLink="/model-list">
+        <span nz-icon nzType="database" nzTheme="outline"></span>
+        <span>模型管理</span>
       </li>
-      <li nz-menu-item nzMatchRouter routerLink="/quick-config">
+      <li nz-menu-item nzMatchRouter routerLink="/credential-group">
         <span nz-icon nzType="thunderbolt" nzTheme="outline"></span>
-        <span>快速配置</span>
+        <span>外部Key管理</span>
+      </li>
+      <li nz-menu-item nzMatchRouter routerLink="/virtual-key">
+        <span nz-icon nzType="key" nzTheme="outline"></span>
+        <span>内部Key管理</span>
       </li>
       <li nz-menu-item nzMatchRouter routerLink="/request-logs">
         <span nz-icon nzType="file-text" nzTheme="outline"></span>
-        <span>大模型访问记录</span>
+        <span>调用记录</span>
+      </li>
+      <li nz-menu-item nzMatchRouter routerLink="/model-usage-stats">
+        <span nz-icon nzType="bar-chart" nzTheme="outline"></span>
+        <span>用量统计</span>
       </li>
       <li nz-menu-item nzMatchRouter routerLink="/audit-logs">
         <span nz-icon nzType="safety" nzTheme="outline"></span>
-        <span>审计日志</span>
-      </li>
-      <li nz-menu-item nzMatchRouter routerLink="/account">
-        <span nz-icon nzType="user" nzTheme="outline"></span>
-        <span>账号信息</span>
+        <span>操作审计日志</span>
       </li>
     </ul>
   `,
@@ -45,17 +49,16 @@ import { NzIconModule } from 'ng-zorro-antd/icon';
       background: #1a1a2e;
     }
     .sidebar-header {
-      padding: 16px;
+      padding: 12px 14px;
       border-bottom: 1px solid rgba(255,255,255,0.1);
     }
     .logo {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
     .logo-icon {
-      width: 36px;
-      height: 36px;
+      padding: 4px 10px;
       background: #c41e24;
       color: #fff;
       display: flex;
@@ -63,12 +66,14 @@ import { NzIconModule } from 'ng-zorro-antd/icon';
       justify-content: center;
       border-radius: 4px;
       font-weight: bold;
-      font-size: 18px;
+      font-size: 16px;
+      flex-shrink: 0;
     }
     .logo-text {
       color: #fff;
-      font-size: 16px;
-      font-weight: 500;
+      font-size: 18px;
+      font-weight: 600;
+      white-space: nowrap;
     }
     .sidebar-menu {
       flex: 1;

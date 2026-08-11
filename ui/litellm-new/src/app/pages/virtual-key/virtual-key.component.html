@@ -1,0 +1,137 @@
+<div class="virtual-key-page">
+  <div class="page-header">
+    <h2 class="page-title">内部Key管理</h2>
+    <nz-form-item class="header-btn-item">
+      <nz-form-control>
+        <button nz-button nzType="primary" (click)="openCreateModal()">
+          <span nz-icon nzType="plus"></span> 新建内部Key
+        </button>
+      </nz-form-control>
+    </nz-form-item>
+  </div>
+
+  <nz-card>
+    <nz-spin [nzSpinning]="loading">
+      <nz-table
+        #keyTable
+        [nzData]="keys"
+        nzSize="small"
+        [nzFrontPagination]="false"
+        [nzPageSize]="pageSize"
+        [(nzPageIndex)]="page"
+        [nzTotal]="total"
+        (nzPageIndexChange)="onPageChange($event)"
+        [nzShowQuickJumper]="true"
+      >
+        <thead>
+          <tr>
+            <th>Key名称</th>
+            <th>状态</th>
+            <th>Secret Key</th>
+            <th>所属分组</th>
+            <th>模型范围</th>
+            <th>创建时间</th>
+            <th>最近活跃时间</th>
+            <th style="width: 280px;">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let k of keyTable.data">
+            <td>{{ k.key_alias || '-' }}</td>
+            <td>
+              <nz-tag [nzColor]="getKeyStatus(k).color">{{ getKeyStatus(k).text }}</nz-tag>
+            </td>
+            <td>
+              <code class="token-mask">{{ maskToken(k.key_name || '') }}</code>
+            </td>
+            <td>{{ k.team_alias || getTeamAlias(k.team_id) }}</td>
+            <td>
+              <nz-tag *ngFor="let m of getKeyModels(k)">{{ m }}</nz-tag>
+              <span *ngIf="!getKeyModels(k).length">-</span>
+            </td>
+            <td>{{ k.created_at ? (k.created_at | date:'yyyy-MM-dd HH:mm:ss') : '-' }}</td>
+            <td>{{ k.last_active ? (k.last_active | date:'yyyy-MM-dd HH:mm:ss') : '-' }}</td>
+            <td>
+              <button nz-button nzType="link" nzSize="small" (click)="showDetail(k)">
+                <span nz-icon nzType="eye"></span> 详情
+              </button>
+              <button nz-button nzType="link" nzDanger nzSize="small" (click)="onDelete(k)">
+                <span nz-icon nzType="delete"></span> 删除
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </nz-table>
+    </nz-spin>
+  </nz-card>
+
+  <!-- Create Modal -->
+  <nz-modal [(nzVisible)]="createModalVisible" nzTitle="新建内部Key" (nzOnCancel)="closeCreateModal()" [nzFooter]="null" [nzWidth]="520">
+    <ng-container *nzModalContent>
+      <form nz-form class="modal-form" [formGroup]="createForm" (ngSubmit)="onCreateSubmit()">
+        <nz-form-item>
+          <nz-form-label nzRequired>Key名称</nz-form-label>
+          <nz-form-control nzErrorTip="请输入Key名称">
+            <input nz-input formControlName="keyAlias" placeholder="如 研发一组-测试key" />
+          </nz-form-control>
+        </nz-form-item>
+
+        <nz-form-item>
+          <nz-form-label nzRequired>所属分组</nz-form-label>
+          <nz-form-control nzErrorTip="请选择所属分组">
+            <nz-select formControlName="teamId" nzPlaceHolder="请选择分组">
+              <nz-option *ngFor="let t of teams" [nzLabel]="t.team_alias" [nzValue]="t.team_id"></nz-option>
+            </nz-select>
+          </nz-form-control>
+        </nz-form-item>
+
+        <div class="modal-footer">
+          <button nz-button type="button" (click)="closeCreateModal()">取消</button>
+          <button nz-button nzType="primary" type="submit" [nzLoading]="submitting" [disabled]="createForm.invalid">
+            保存
+          </button>
+        </div>
+      </form>
+    </ng-container>
+  </nz-modal>
+
+  <!-- Key Display Modal (copy after creation) -->
+  <nz-modal [(nzVisible)]="keyDisplayModalVisible" nzTitle="内部Key创建成功" [nzFooter]="null" [nzClosable]="false" [nzWidth]="520">
+    <ng-container *nzModalContent>
+      <p>您的内部Key已生成，请立即复制保存（仅显示一次）：</p>
+      <div class="key-display-box">
+        <code>{{ generatedKey }}</code>
+      </div>
+      <div class="modal-footer">
+        <button nz-button (click)="copyToClipboard(generatedKey)">
+          <span nz-icon nzType="copy"></span> 复制Key
+        </button>
+        <button nz-button nzType="primary" (click)="closeKeyDisplayModal()">我已保存</button>
+      </div>
+    </ng-container>
+  </nz-modal>
+
+  <!-- Detail Modal -->
+  <nz-modal [(nzVisible)]="detailModalVisible" nzTitle="内部Key详情" (nzOnCancel)="closeDetail()" [nzFooter]="null" [nzWidth]="600">
+    <ng-container *nzModalContent>
+      <nz-descriptions nzBordered nzSize="small" [nzColumn]="1" *ngIf="selectedKey">
+        <nz-descriptions-item nzTitle="Key ID">{{ maskToken(selectedKey.token) }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="Key名称">{{ selectedKey.key_alias || '-' }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="Secret Key">{{ maskToken(selectedKey.key_name || '') }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="状态">
+          <nz-tag [nzColor]="getKeyStatus(selectedKey).color">{{ getKeyStatus(selectedKey).text }}</nz-tag>
+        </nz-descriptions-item>
+        <nz-descriptions-item nzTitle="所属分组">{{ selectedKey.team_alias || getTeamAlias(selectedKey.team_id) }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="创建时间">{{ selectedKey.created_at ? (selectedKey.created_at | date:'yyyy-MM-dd HH:mm:ss') : '-' }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="更新时间">{{ selectedKey.updated_at ? (selectedKey.updated_at | date:'yyyy-MM-dd HH:mm:ss') : '-' }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="最近活跃">{{ selectedKey.last_active ? (selectedKey.last_active | date:'yyyy-MM-dd HH:mm:ss') : '-' }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="过期时间">{{ selectedKey.expires ? (selectedKey.expires | date:'yyyy-MM-dd HH:mm:ss') : 'Never' }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="预算上限">{{ selectedKey.max_budget !== null && selectedKey.max_budget !== undefined ? ('$' + (selectedKey.max_budget | number:'1.6')) : 'Unlimited' }}</nz-descriptions-item>
+        <nz-descriptions-item nzTitle="模型范围">
+          <nz-tag *ngFor="let m of getKeyModels(selectedKey)">{{ m }}</nz-tag>
+          <span *ngIf="!getKeyModels(selectedKey).length">-</span>
+        </nz-descriptions-item>
+      </nz-descriptions>
+    </ng-container>
+  </nz-modal>
+</div>

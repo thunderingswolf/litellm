@@ -18,7 +18,7 @@ set -e
 BASE_IMAGE_TAG="main-stable-260809"
 # 主镜像和新UI镜像版本
 # 测试版本按 260810-1、-2、-3 累计，每次构建前手动递增
-IMAGE_TAG="main-stable-260810-1"
+IMAGE_TAG="main-stable-260811"
 
 IMAGE_BASE="docker.tsaas.tdev/tschub/berriai/litellm-base:${BASE_IMAGE_TAG}"
 IMAGE_BASE_BUILDER="docker.tsaas.tdev/tschub/berriai/litellm-base-builder:${BASE_IMAGE_TAG}"

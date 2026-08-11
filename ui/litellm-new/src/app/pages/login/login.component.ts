@@ -19,8 +19,8 @@ import { NzSpinModule } from 'ng-zorro-antd/spin';
       <div class="login-bg"></div>
       <nz-card class="login-card" [nzBordered]="false">
         <div class="login-header">
-          <div class="logo">L</div>
-          <h2>LiteLLM 管理系统</h2>
+          <div class="logo">AI</div>
+          <h2>天融信大模型网关系统</h2>
           <p>请使用管理员账号登录</p>
         </div>
         <form nz-form [formGroup]="loginForm" (ngSubmit)="onSubmit()">
@@ -84,7 +84,7 @@ import { NzSpinModule } from 'ng-zorro-antd/spin';
       align-items: center;
       justify-content: center;
       border-radius: 8px;
-      font-size: 28px;
+      font-size: 20px;
       font-weight: bold;
       margin: 0 auto 16px;
     }
@@ -128,7 +128,7 @@ export class LoginComponent {
     this.authService.login({ username, password }).subscribe({
       next: () => {
         this.loading = false;
-        this.router.navigate(['/dashboard']);
+        this.router.navigate(['/model-list']);
       },
       error: (err) => {
         this.loading = false;

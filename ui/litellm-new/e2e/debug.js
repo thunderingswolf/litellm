@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const page = await context.newPage();
   try {
-    await page.goto('https://localhost:18443/ui-new/login', { waitUntil: 'networkidle', timeout: 90000 });
+    await page.goto('http://localhost:4200/login', { waitUntil: 'networkidle', timeout: 90000 });
     const inputs = await page.locator('input').all();
     console.log('Input count:', inputs.length);
     for (let i = 0; i < inputs.length; i++) {

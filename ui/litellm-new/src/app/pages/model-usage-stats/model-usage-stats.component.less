@@ -1,0 +1,167 @@
+.page-container {
+  padding: 24px;
+  background: #f0f2f5;
+  min-height: 100%;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+  gap: 16px;
+
+  .page-title {
+    font-size: 20px;
+    font-weight: 500;
+    color: #1a1a2e;
+    margin: 0;
+  }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+
+    ::ng-deep .ant-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+  }
+}
+
+.loading-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 300px;
+}
+
+.data-content {
+  .stats-row {
+    margin-bottom: 16px;
+  }
+
+  .stat-card {
+    text-align: center;
+
+    ::ng-deep .ant-statistic-title {
+      font-size: 15px;
+      color: #666;
+    }
+
+    ::ng-deep .ant-statistic-content {
+      font-size: 22px;
+      font-weight: 600;
+      color: #1a1a2e;
+    }
+  }
+
+  .stat-success ::ng-deep .ant-statistic-content {
+    color: #52c41a;
+  }
+
+  .stat-error ::ng-deep .ant-statistic-content {
+    color: #ff4d4f;
+  }
+
+  .stat-blue ::ng-deep .ant-statistic-content {
+    color: #1890ff;
+  }
+
+  .stat-cyan ::ng-deep .ant-statistic-content {
+    color: #13c2c2;
+  }
+}
+
+.chart-row {
+  margin-bottom: 16px;
+
+  // 让同一行内的 nz-card 等高
+  ::ng-deep > [nz-col] {
+    display: flex;
+
+    > .ant-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 400px;
+
+      > .ant-card-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+    }
+  }
+}
+
+.chart-card {
+  .chart-container {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .pie-chart {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+.table-card {
+  ::ng-deep .ant-table {
+    font-size: 13px;
+  }
+
+  // 表格卡片内部：标题占固定高度，表格占满剩余
+  ::ng-deep .ant-card-body {
+    > nz-table {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+
+      .ant-table-wrapper,
+      .ant-spin-nested-loading,
+      .ant-spin-container,
+      .ant-table {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .ant-table-container {
+        flex: 1;
+        overflow: auto;
+      }
+    }
+  }
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a1a2e;
+  margin: 24px 0 16px 0;
+  padding-left: 8px;
+  border-left: 4px solid #c41e24;
+}
+
+.text-success {
+  color: #52c41a;
+}
+
+.text-error {
+  color: #ff4d4f;
+}
+
+.date-hint-inline {
+  font-weight: normal;
+  color: #999;
+  font-size: 12px;
+}

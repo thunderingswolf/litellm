@@ -7,8 +7,9 @@ Bypasses enterprise premium_user checks.
 GET /ui/audit - Get all audit logs with filtering and pagination
 """
 
+import json
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -29,8 +30,8 @@ class AuditLogResponse(BaseModel):
     action: str
     table_name: str
     object_id: str
-    before_value: Optional[str] = None
-    updated_values: Optional[str] = None
+    before_value: Optional[Union[str, Dict[str, Any]]] = None
+    updated_values: Optional[Union[str, Dict[str, Any]]] = None
 
 
 class PaginatedAuditLogResponse(BaseModel):
@@ -125,6 +126,18 @@ async def get_ui_audit_logs(
     total_count = await prisma_client.db.litellm_auditlog.count(where=where_conditions)
     total_pages = -(-total_count // page_size)
 
+    def _serialize(v: Any) -> Optional[Union[str, Dict[str, Any]]]:
+        if v is None:
+            return None
+        if isinstance(v, dict):
+            return v
+        if isinstance(v, str):
+            return v
+        try:
+            return json.dumps(v, default=str)
+        except Exception:
+            return str(v)
+
     # Return paginated response
     return PaginatedAuditLogResponse(
         audit_logs=[
@@ -136,8 +149,8 @@ async def get_ui_audit_logs(
                 action=audit_log.action,
                 table_name=audit_log.table_name,
                 object_id=audit_log.object_id,
-                before_value=getattr(audit_log, "before_value", None),
-                updated_values=getattr(audit_log, "updated_values", None),
+                before_value=_serialize(getattr(audit_log, "before_value", None)),
+                updated_values=_serialize(getattr(audit_log, "updated_values", None)),
             )
             for audit_log in (audit_logs or [])
         ],

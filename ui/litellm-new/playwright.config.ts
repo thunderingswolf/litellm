@@ -10,28 +10,25 @@ export default defineConfig({
   workers: 1,
   reporter: 'html',
   use: {
-    baseURL: 'https://localhost:18443/ui-new',
+    baseURL: 'http://localhost:4200',
     trace: 'on-first-retry',
     headless: true,
-    ignoreHTTPSErrors: true,
   },
   projects: [
     {
       name: 'setup',
       testMatch: /auth\.setup\.ts/,
       use: {
-        baseURL: 'https://localhost:18443/ui-new/',
+        baseURL: 'http://localhost:4200/',
         headless: true,
-        ignoreHTTPSErrors: true,
       },
     },
     {
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        baseURL: 'https://localhost:18443/ui-new/',
+        baseURL: 'http://localhost:4200/',
         headless: true,
-        ignoreHTTPSErrors: true,
         storageState: 'e2e/.auth/user.json',
       },
       dependencies: ['setup'],

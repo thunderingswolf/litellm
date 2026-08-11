@@ -1,25 +1,63 @@
 <div class="request-logs">
-  <h2 class="page-title">大模型访问记录</h2>
+  <h2 class="page-title">调用记录</h2>
   <nz-card class="filter-card">
     <form nz-form [formGroup]="filterForm" (ngSubmit)="onSearch()">
       <div nz-row [nzGutter]="[16, 16]">
-        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="6">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
           <nz-form-item>
-            <nz-form-label>日期范围</nz-form-label>
+            <nz-form-label>时间范围 <span class="date-hint-inline">（默认最近30天）</span></nz-form-label>
             <nz-form-control>
-              <nz-range-picker formControlName="dateRange" style="width: 100%"></nz-range-picker>
+              <nz-range-picker
+                [(ngModel)]="dateRange"
+                [ngModelOptions]="{standalone: true}"
+                [nzAllowClear]="false"
+                nzPlacement="bottomLeft">
+              </nz-range-picker>
             </nz-form-control>
           </nz-form-item>
         </div>
-        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="3">
           <nz-form-item>
             <nz-form-label>模型</nz-form-label>
             <nz-form-control>
-              <input nz-input formControlName="model" placeholder="模型名称" />
+              <nz-select formControlName="model" nzPlaceHolder="全部" style="width: 100%;">
+                <nz-option nzLabel="全部" nzValue=""></nz-option>
+                <nz-option *ngFor="let m of modelOptions" [nzLabel]="m" [nzValue]="m"></nz-option>
+              </nz-select>
             </nz-form-control>
           </nz-form-item>
         </div>
-        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="3">
+          <nz-form-item>
+            <nz-form-label>团队</nz-form-label>
+            <nz-form-control>
+              <nz-select
+                nzPlaceHolder="全部"
+                [(ngModel)]="selectedTeamId"
+                [ngModelOptions]="{standalone: true}"
+                style="width: 100%;">
+                <nz-option nzLabel="全部" nzValue=""></nz-option>
+                <nz-option *ngFor="let team of teams" [nzValue]="team.team_id" [nzLabel]="team.team_alias || team.team_id"></nz-option>
+              </nz-select>
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="3">
+          <nz-form-item>
+            <nz-form-label>Key名称</nz-form-label>
+            <nz-form-control>
+              <nz-select
+                nzPlaceHolder="全部"
+                [(ngModel)]="selectedKeyAlias"
+                [ngModelOptions]="{standalone: true}"
+                style="width: 100%;">
+                <nz-option nzLabel="全部" nzValue=""></nz-option>
+                <nz-option *ngFor="let key of keys" [nzValue]="key.key_alias || ''" [nzLabel]="key.key_alias || ''"></nz-option>
+              </nz-select>
+            </nz-form-control>
+          </nz-form-item>
+        </div>
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="3">
           <nz-form-item>
             <nz-form-label>状态</nz-form-label>
             <nz-form-control>
@@ -31,7 +69,7 @@
             </nz-form-control>
           </nz-form-item>
         </div>
-        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="24" [nzLg]="4" class="filter-btn-col">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="24" [nzLg]="6" class="filter-btn-col">
           <nz-form-item>
             <nz-form-control>
               <button nz-button nzType="primary" type="submit">
@@ -49,64 +87,201 @@
       #table
       [nzData]="logs"
       [nzLoading]="loading"
-      [nzShowPagination]="false"
       nzSize="small"
-      [nzScroll]="{ x: '1200px' }"
+      [nzScroll]="{ x: '1400px' }"
+      [nzFrontPagination]="false"
+      [nzPageSize]="pageSize"
+      [(nzPageIndex)]="page"
+      [nzTotal]="total"
+      (nzPageIndexChange)="onPageChange($event)"
+      [nzShowQuickJumper]="true"
     >
       <thead>
         <tr>
-          <th>请求时间</th>
-          <th>模型</th>
-          <th>消耗金额</th>
-          <th>Token数</th>
-          <th>状态</th>
-          <th>耗时(ms)</th>
-          <th>操作</th>
+          <th nzWidth="160px">请求时间</th>
+          <th nzWidth="70px">类型</th>
+          <th nzWidth="80px">状态</th>
+          <th nzWidth="130px">请求ID</th>
+          <th nzWidth="140px">模型</th>
+          <th nzWidth="110px">Tokens消耗</th>
+          <th nzWidth="90px">耗时(s)</th>
+          <th nzWidth="110px">外部Key所属团队</th>
+          <th nzWidth="110px">Key名称</th>
+          <th nzWidth="110px">源IP</th>
+          <th nzWidth="140px">标签</th>
+          <th nzWidth="100px">操作</th>
         </tr>
       </thead>
       <tbody>
         <tr *ngFor="let log of table.data">
           <td>{{ log.startTime | date:'yyyy-MM-dd HH:mm:ss' }}</td>
-          <td>{{ log.model }}</td>
-          <td>&#36;{{ log.spend | number:'1.6' }}</td>
-          <td>{{ log.total_tokens || 0 }}</td>
           <td>
-            <nz-tag [nzColor]="log.status === 'success' ? 'success' : 'error'">
-              {{ log.status || 'unknown' }}
+            <nz-tag [nzColor]="getCallTypeLabel(log.call_type) === 'LLM' ? 'blue' : (getCallTypeLabel(log.call_type) === 'Agent' ? 'purple' : 'cyan')">
+              {{ getCallTypeLabel(log.call_type) }}
             </nz-tag>
           </td>
-          <td>{{ log.request_duration_ms || '-' }}</td>
           <td>
-            <button nz-button nzType="link" nzSize="small" (click)="showDetail(log)">详情</button>
+            <nz-tag [nzColor]="getLogStatus(log).color">
+              {{ getLogStatus(log).text }}
+            </nz-tag>
+          </td>
+          <td><code class="token-mask">{{ maskToken(log.request_id) }}</code></td>
+          <td>{{ log.model }}</td>
+          <td>{{ log.total_tokens || 0 }} ({{ log.prompt_tokens || 0 }}+{{ log.completion_tokens || 0 }})</td>
+          <td>{{ log.request_duration_ms ? ((log.request_duration_ms / 1000) | number:'1.2') : '-' }}</td>
+          <td>{{ log.metadata?.['user_api_key_team_alias'] || log.team_id || '-' }}</td>
+          <td>{{ log.metadata?.['user_api_key_alias'] || '-' }}</td>
+          <td>{{ log.requester_ip_address || '-' }}</td>
+          <td>{{ formatTags(log.request_tags) }}</td>
+          <td>
+            <button nz-button nzType="link" nzSize="small" (click)="showDetail(log)">
+              <span nz-icon nzType="eye"></span> 详情
+            </button>
           </td>
         </tr>
       </tbody>
     </nz-table>
-    <div style="margin-top: 16px; text-align: right;">
-      <nz-pagination
-        [nzPageIndex]="page"
-        [nzTotal]="total"
-        [nzPageSize]="pageSize"
-        [nzShowSizeChanger]="true"
-        [nzPageSizeOptions]="[20, 50, 100]"
-        (nzPageIndexChange)="onPageChange($event)"
-        (nzPageSizeChange)="onPageSizeChange($event)"
-      ></nz-pagination>
-    </div>
   </nz-card>
 
-  <nz-card *ngIf="selectedLog" style="margin-top: 24px;" nzTitle="请求详情" nzType="inner">
-    <nz-descriptions nzBordered nzSize="small" [nzColumn]="2">
-      <nz-descriptions-item nzTitle="Request ID">{{ selectedLog.request_id }}</nz-descriptions-item>
-      <nz-descriptions-item nzTitle="模型">{{ selectedLog.model }}</nz-descriptions-item>
-      <nz-descriptions-item nzTitle="用户">{{ selectedLog.user || '-' }}</nz-descriptions-item>
-      <nz-descriptions-item nzTitle="团队">{{ selectedLog.team_id || '-' }}</nz-descriptions-item>
-      <nz-descriptions-item nzTitle="Prompt Tokens">{{ selectedLog.prompt_tokens || 0 }}</nz-descriptions-item>
-      <nz-descriptions-item nzTitle="Completion Tokens">{{ selectedLog.completion_tokens || 0 }}</nz-descriptions-item>
-    </nz-descriptions>
-    <div style="margin-top: 16px;" *ngIf="selectedLog.metadata">
-      <p><strong>Metadata:</strong></p>
-      <pre>{{ selectedLog.metadata | json }}</pre>
-    </div>
-  </nz-card>
+  <nz-modal [(nzVisible)]="detailModalVisible" nzTitle="调用详情" (nzOnCancel)="closeDetail()" [nzFooter]="null" [nzWidth]="1000">
+    <ng-container *nzModalContent>
+      <nz-spin [nzSpinning]="detailLoading">
+        <div *ngIf="selectedLog" style="max-height: 75vh; overflow-y: auto; padding-right: 8px;">
+          <!-- 顶部概述 -->
+          <div style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <img [src]="getProviderLogo(selectedLog.custom_llm_provider)" style="width: 20px; height: 20px;" alt="provider" />
+              <span style="font-size: 16px; font-weight: 600;">{{ selectedLog.model }}</span>
+              <span style="color: #999; font-size: 13px;">{{ selectedLog.custom_llm_provider || 'openai' }}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <nz-tag [nzColor]="getLogStatus(selectedLog).color">{{ getLogStatus(selectedLog).text }}</nz-tag>
+              <nz-tag *ngIf="selectedLog.metadata?.['user_api_key_team_alias']" nzColor="blue">{{ selectedLog.metadata?.['user_api_key_team_alias'] }}</nz-tag>
+              <span style="color: #999; font-size: 12px;">{{ selectedLog.startTime | date:'yyyy-MM-dd HH:mm:ss' }}</span>
+            </div>
+          </div>
+
+          <!-- 标签 -->
+          <div style="margin-bottom: 20px;" *ngIf="selectedLog.request_tags && formatTags(selectedLog.request_tags) !== '-'">
+            <div style="font-size: 14px; font-weight: 600; margin-bottom: 8px;">标签</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+              <nz-tag *ngFor="let tag of selectedLog.request_tags | keyvalue">{{ tag.key }}: {{ tag.value }}</nz-tag>
+            </div>
+          </div>
+
+          <!-- 调用详情 -->
+          <div style="margin-bottom: 20px;">
+            <div style="font-size: 14px; font-weight: 600; margin-bottom: 12px;">调用详情</div>
+            <nz-descriptions nzBordered nzSize="small" [nzColumn]="2">
+              <nz-descriptions-item nzTitle="请求ID" [nzSpan]="2">{{ selectedLog.request_id }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="模型">{{ selectedLog.model }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="提供商">{{ selectedLog.custom_llm_provider || '-' }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="调用类型">{{ getCallTypeLabel(selectedLog.call_type) }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="API Base">{{ selectedLog.api_base || '-' }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="IP地址">{{ selectedLog.requester_ip_address || '-' }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="请求时间">{{ selectedLog.startTime | date:'yyyy-MM-dd HH:mm:ss' }}</nz-descriptions-item>
+            </nz-descriptions>
+          </div>
+
+          <!-- 指标 -->
+          <div style="margin-bottom: 20px;">
+            <div style="font-size: 14px; font-weight: 600; margin-bottom: 12px;">指标</div>
+            <nz-descriptions nzBordered nzSize="small" [nzColumn]="2">
+              <nz-descriptions-item nzTitle="Tokens消耗">{{ selectedLog.total_tokens || 0 }} ({{ selectedLog.prompt_tokens || 0 }} + {{ selectedLog.completion_tokens || 0 }})</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="耗时">{{ selectedLog.request_duration_ms ? ((selectedLog.request_duration_ms / 1000) | number:'1.3') + ' s' : '-' }}</nz-descriptions-item>
+              <nz-descriptions-item nzTitle="缓存命中">
+                <nz-tag [nzColor]="selectedLog.cache_hit ? 'success' : 'default'">{{ selectedLog.cache_hit || 'None' }}</nz-tag>
+              </nz-descriptions-item>
+              <nz-descriptions-item nzTitle="代理开销">{{ getLiteLLMOverhead() }}</nz-descriptions-item>
+            </nz-descriptions>
+          </div>
+
+          <!-- 输入输出开关 -->
+          <div style="margin-bottom: 16px; padding: 12px 16px; background: #f6ffed; border: 1px solid #b7eb8f; border-radius: 4px; display: flex; align-items: center; justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span nz-icon nzType="safety" nzTheme="outline" style="color: #52c41a;"></span>
+              <span>输入输出内容可能包含敏感信息，请谨慎查看</span>
+            </div>
+            <nz-switch [(ngModel)]="showRequestResponse" nzCheckedChildren="显示" nzUnCheckedChildren="隐藏"></nz-switch>
+          </div>
+
+          <!-- Request & Response 面板 -->
+          <ng-container *ngIf="showRequestResponse && detailData">
+            <nz-collapse>
+              <nz-collapse-panel [nzHeader]="'Request & Response'" [nzActive]="true" [nzExtra]="extraTpl">
+                <ng-template #extraTpl>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <nz-radio-group [(ngModel)]="viewMode" nzSize="small">
+                      <label nz-radio-button nzValue="pretty">Pretty</label>
+                      <label nz-radio-button nzValue="json">JSON</label>
+                    </nz-radio-group>
+                  </div>
+                </ng-template>
+
+                <!-- Pretty 模式：直接展示 Input / Output -->
+                <ng-container *ngIf="viewMode === 'pretty'">
+                  <!-- Input -->
+                  <div style="margin-bottom: 16px;" *ngIf="parseMessages().length > 0">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 12px; background: #fafafa; border: 1px solid #f0f0f0; border-radius: 4px 4px 0 0; border-bottom: none;">
+                      <span nz-icon nzType="message" nzTheme="outline"></span>
+                      <span style="font-weight: 500;">Input</span>
+                      <span style="color: #999; font-size: 12px;">Tokens: {{ selectedLog.prompt_tokens || 0 }}</span>
+                    </div>
+                    <div *ngFor="let msg of parseMessages()" style="border: 1px solid #f0f0f0; border-top: none; overflow: hidden;">
+                      <div style="background: #fafafa; padding: 6px 12px; font-size: 12px; color: #666; text-transform: uppercase; font-weight: 500;">
+                        {{ msg.role }}
+                      </div>
+                      <div style="padding: 10px 12px; white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.6;">
+                        {{ msg.content }}
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Output -->
+                  <div *ngIf="parseResponses().length > 0">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 12px; background: #fafafa; border: 1px solid #f0f0f0; border-radius: 4px 4px 0 0; border-bottom: none;">
+                      <span nz-icon nzType="robot" nzTheme="outline"></span>
+                      <span style="font-weight: 500;">Output</span>
+                      <span style="color: #999; font-size: 12px;">Tokens: {{ selectedLog.completion_tokens || 0 }}</span>
+                    </div>
+                    <div *ngFor="let msg of parseResponses()" style="border: 1px solid #f0f0f0; border-top: none; overflow: hidden;">
+                      <div style="background: #e6f7ff; padding: 6px 12px; font-size: 12px; color: #096dd9; text-transform: uppercase; font-weight: 500;">
+                        {{ msg.role }}
+                      </div>
+                      <div style="padding: 10px 12px; white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.6;">
+                        {{ msg.content }}
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 无数据 -->
+                  <div *ngIf="!parseMessages().length && !parseResponses().length" style="padding: 24px; text-align: center; color: #999; background: #fafafa; border-radius: 4px;">
+                    <span nz-icon nzType="inbox" nzTheme="outline" style="font-size: 24px; margin-bottom: 8px; display: block;"></span>
+                    未找到输入输出内容
+                  </div>
+                </ng-container>
+
+                <!-- JSON 模式：Request / Response 两个 tab -->
+                <ng-container *ngIf="viewMode === 'json'">
+                  <nz-tabset nzSize="small">
+                    <nz-tab nzTitle="Request">
+                      <pre style="background: #f5f5f5; padding: 12px; border-radius: 4px; overflow: auto; max-height: 400px; font-size: 12px; line-height: 1.5;">{{ getRequestJson() | json }}</pre>
+                    </nz-tab>
+                    <nz-tab nzTitle="Response">
+                      <pre style="background: #f5f5f5; padding: 12px; border-radius: 4px; overflow: auto; max-height: 400px; font-size: 12px; line-height: 1.5;">{{ getResponseJson() | json }}</pre>
+                    </nz-tab>
+                  </nz-tabset>
+
+                  <div *ngIf="!getRequestJson() && !getResponseJson()" style="margin-top: 16px; padding: 24px; text-align: center; color: #999; background: #fafafa; border-radius: 4px;">
+                    <span nz-icon nzType="inbox" nzTheme="outline" style="font-size: 24px; margin-bottom: 8px; display: block;"></span>
+                    未找到请求/响应内容
+                  </div>
+                </ng-container>
+              </nz-collapse-panel>
+            </nz-collapse>
+          </ng-container>
+        </div>
+      </nz-spin>
+    </ng-container>
+  </nz-modal>
 </div>

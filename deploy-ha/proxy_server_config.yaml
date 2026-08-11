@@ -5,9 +5,10 @@ litellm_settings:
   drop_params: True
   success_callback: ["prometheus"]
   require_auth_for_metrics_endpoint: false
-  num_retries: 3  # 优化：从 5 改为 3，减少延迟
-  request_timeout: 120  # 优化：从 600 改为 120 秒（2 分钟）
+  num_retries: 5
+  request_timeout: 600
   telemetry: False
+  store_audit_logs: True  # 开启审计日志记录
   # context_window_fallbacks 已删除：未使用 gpt-3.5-turbo 模型
 
 router_settings:

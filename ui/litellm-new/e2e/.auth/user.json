@@ -2,7 +2,7 @@
   "cookies": [
     {
       "name": "token",
-      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiZGVmYXVsdF91c2VyX2lkIiwia2V5Ijoic2stOE5ULVBEM011Q2NmbzdlNW1meUdSdyIsInVzZXJfZW1haWwiOm51bGwsInVzZXJfcm9sZSI6InByb3h5X2FkbWluIiwibG9naW5fbWV0aG9kIjoidXNlcm5hbWVfcGFzc3dvcmQiLCJwcmVtaXVtX3VzZXIiOmZhbHNlLCJhdXRoX2hlYWRlcl9uYW1lIjoiQXV0aG9yaXphdGlvbiIsImRpc2FibGVkX25vbl9hZG1pbl9wZXJzb25hbF9rZXlfY3JlYXRpb24iOmZhbHNlLCJzZXJ2ZXJfcm9vdF9wYXRoIjoiIn0.WPUhlNFTsqXM20afGPJpZ3Omnb4I2pE3MMVy1ItR3nk",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiZGVmYXVsdF91c2VyX2lkIiwia2V5Ijoic2stTkJ4a1ZqUDVkMkNVYmJGZXV6LXJZQSIsInVzZXJfZW1haWwiOm51bGwsInVzZXJfcm9sZSI6InByb3h5X2FkbWluIiwibG9naW5fbWV0aG9kIjoidXNlcm5hbWVfcGFzc3dvcmQiLCJwcmVtaXVtX3VzZXIiOmZhbHNlLCJhdXRoX2hlYWRlcl9uYW1lIjoiQXV0aG9yaXphdGlvbiIsImRpc2FibGVkX25vbl9hZG1pbl9wZXJzb25hbF9rZXlfY3JlYXRpb24iOmZhbHNlLCJzZXJ2ZXJfcm9vdF9wYXRoIjoiIn0.5S27bC3fOBcxKacdZ_0JXtUfj01VyHr_h8kVCpST_GQ",
       "domain": "localhost",
       "path": "/",
       "expires": -1,
@@ -13,11 +13,11 @@
   ],
   "origins": [
     {
-      "origin": "https://localhost:18443",
+      "origin": "http://localhost:4200",
       "localStorage": [
         {
           "name": "litellm_token",
-          "value": "sk-8NT-PD3MuCcfo7e5mfyGRw"
+          "value": "sk-NBxkVjP5d2CUbbFeuz-rYA"
         }
       ]
     }

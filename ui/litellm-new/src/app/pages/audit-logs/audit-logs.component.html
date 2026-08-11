@@ -1,17 +1,22 @@
 <div class="audit-logs">
-  <h2 class="page-title">审计日志</h2>
+  <h2 class="page-title">操作审计日志</h2>
   <nz-card class="filter-card">
     <form nz-form [formGroup]="filterForm" (ngSubmit)="onSearch()">
       <div nz-row [nzGutter]="[16, 16]">
         <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
           <nz-form-item>
-            <nz-form-label>日期范围</nz-form-label>
+            <nz-form-label>时间范围 <span class="date-hint-inline">（默认最近30天）</span></nz-form-label>
             <nz-form-control>
-              <nz-range-picker formControlName="dateRange" style="width: 100%"></nz-range-picker>
+              <nz-range-picker
+                [(ngModel)]="dateRange"
+                [ngModelOptions]="{standalone: true}"
+                [nzAllowClear]="false"
+                nzPlacement="bottomLeft">
+              </nz-range-picker>
             </nz-form-control>
           </nz-form-item>
         </div>
-        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="4">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="3">
           <nz-form-item>
             <nz-form-label>操作类型</nz-form-label>
             <nz-form-control>
@@ -24,23 +29,17 @@
             </nz-form-control>
           </nz-form-item>
         </div>
-        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="3">
           <nz-form-item>
-            <nz-form-label>表名</nz-form-label>
+            <nz-form-label>对象类型</nz-form-label>
             <nz-form-control>
-              <input nz-input formControlName="tableName" placeholder="如 litellm_teamtable" />
+              <nz-select formControlName="tableName" nzPlaceHolder="全部" style="width: 100%;">
+                <nz-option *ngFor="let opt of tableNameOptions" [nzLabel]="opt.label" [nzValue]="opt.value"></nz-option>
+              </nz-select>
             </nz-form-control>
           </nz-form-item>
         </div>
-        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="8" [nzLg]="5">
-          <nz-form-item>
-            <nz-form-label>操作人</nz-form-label>
-            <nz-form-control>
-              <input nz-input formControlName="changedBy" placeholder="用户ID" />
-            </nz-form-control>
-          </nz-form-item>
-        </div>
-        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="24" [nzLg]="4" class="filter-btn-col">
+        <div nz-col [nzXs]="24" [nzSm]="12" [nzMd]="24" [nzLg]="6" class="filter-btn-col">
           <nz-form-item>
             <nz-form-control>
               <button nz-button nzType="primary" type="submit">
@@ -58,60 +57,67 @@
       #table
       [nzData]="logs"
       [nzLoading]="loading"
-      [nzShowPagination]="false"
       nzSize="small"
+      [nzFrontPagination]="false"
+      [nzPageSize]="pageSize"
+      [(nzPageIndex)]="page"
+      [nzTotal]="total"
+      (nzPageIndexChange)="onPageChange($event)"
+      [nzShowQuickJumper]="true"
     >
       <thead>
         <tr>
-          <th nzWidth="60px"></th>
           <th>时间</th>
           <th>操作人</th>
           <th>操作类型</th>
           <th>对象类型</th>
           <th>对象ID</th>
+          <th style="width: 100px;">操作</th>
         </tr>
       </thead>
       <tbody>
         <ng-container *ngFor="let log of table.data">
           <tr>
-            <td [nzExpand]="expandedId === log.id" (nzExpandChange)="toggleExpand(log.id)"></td>
             <td>{{ log.updated_at | date:'yyyy-MM-dd HH:mm:ss' }}</td>
             <td>{{ log.changed_by }}</td>
             <td>
-              <nz-tag [nzColor]="getActionColor(log.action)">{{ log.action }}</nz-tag>
+              <nz-tag [nzColor]="getActionColor(log.action)">{{ getActionLabel(log.action) }}</nz-tag>
             </td>
-            <td>{{ log.table_name }}</td>
+            <td>{{ getTableNameLabel(log.table_name) }}</td>
             <td>{{ log.object_id }}</td>
-          </tr>
-          <tr [nzExpand]="expandedId === log.id">
-            <td colspan="6" style="padding: 0;">
-              <nz-card nzType="inner" nzSize="small" style="margin: 8px 16px;">
-                <div nz-row [nzGutter]="[24, 12]">
-                  <div nz-col [nzSpan]="12" *ngIf="log.before_value">
-                    <p><strong>变更前:</strong></p>
-                    <pre>{{ parseJson(log.before_value) | json }}</pre>
-                  </div>
-                  <div nz-col [nzSpan]="12" *ngIf="log.updated_values">
-                    <p><strong>变更后:</strong></p>
-                    <pre>{{ parseJson(log.updated_values) | json }}</pre>
-                  </div>
-                </div>
-              </nz-card>
+            <td>
+              <button nz-button nzType="link" nzSize="small" (click)="showDetail(log)">
+                <span nz-icon nzType="eye"></span> 详情
+              </button>
             </td>
           </tr>
         </ng-container>
       </tbody>
     </nz-table>
-    <div style="margin-top: 16px; text-align: right;">
-      <nz-pagination
-        [nzPageIndex]="page"
-        [nzTotal]="total"
-        [nzPageSize]="pageSize"
-        [nzShowSizeChanger]="true"
-        [nzPageSizeOptions]="[20, 50, 100]"
-        (nzPageIndexChange)="onPageChange($event)"
-        (nzPageSizeChange)="onPageSizeChange($event)"
-      ></nz-pagination>
-    </div>
   </nz-card>
+
+  <!-- 详情弹窗 -->
+  <nz-modal [(nzVisible)]="detailModalVisible" nzTitle="操作审计详情" (nzOnCancel)="closeDetail()" [nzFooter]="null" [nzWidth]="900">
+    <ng-container *nzModalContent>
+      <div *ngIf="selectedLog" style="max-height: 75vh; overflow-y: auto; padding-right: 8px;">
+        <nz-descriptions nzBordered nzSize="small" [nzColumn]="1">
+          <nz-descriptions-item nzTitle="时间">{{ selectedLog.updated_at | date:'yyyy-MM-dd HH:mm:ss' }}</nz-descriptions-item>
+          <nz-descriptions-item nzTitle="操作人">{{ selectedLog.changed_by }}</nz-descriptions-item>
+          <nz-descriptions-item nzTitle="操作类型">
+            <nz-tag [nzColor]="getActionColor(selectedLog.action)">{{ getActionLabel(selectedLog.action) }}</nz-tag>
+          </nz-descriptions-item>
+          <nz-descriptions-item nzTitle="对象类型">{{ getTableNameLabel(selectedLog.table_name) }}</nz-descriptions-item>
+          <nz-descriptions-item nzTitle="对象ID">{{ selectedLog.object_id }}</nz-descriptions-item>
+        </nz-descriptions>
+        <div style="margin-top: 16px;" *ngIf="selectedLog.before_value">
+          <p><strong>变更前:</strong></p>
+          <pre style="background: #f5f5f5; padding: 12px; border-radius: 4px; overflow: auto;">{{ parseJson(selectedLog.before_value) | json }}</pre>
+        </div>
+        <div style="margin-top: 16px;" *ngIf="selectedLog.updated_values">
+          <p><strong>变更后:</strong></p>
+          <pre style="background: #f5f5f5; padding: 12px; border-radius: 4px; overflow: auto;">{{ parseJson(selectedLog.updated_values) | json }}</pre>
+        </div>
+      </div>
+    </ng-container>
+  </nz-modal>
 </div>

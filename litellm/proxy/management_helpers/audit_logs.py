@@ -219,10 +219,7 @@ async def create_audit_log_for_update(request_data: LiteLLM_AuditLogs):
     if _store_audit_logs is not True:
         return
 
-    from litellm.proxy.proxy_server import premium_user, prisma_client
-
-    if premium_user is not True:
-        return
+    from litellm.proxy.proxy_server import prisma_client
 
     verbose_proxy_logger.debug("creating audit log for %s", request_data)
 

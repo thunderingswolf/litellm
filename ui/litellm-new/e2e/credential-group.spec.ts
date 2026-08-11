@@ -11,20 +11,20 @@ async function selectModels(page: any, models: string[]) {
   await page.keyboard.press('Escape');
 }
 
-test.describe('快速配置', () => {
+test.describe('凭证分组管理', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('quick-config');
+    await page.goto('credential-group');
     await page.waitForLoadState('networkidle');
   });
 
-  test('should display quick config page', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: '快速配置' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '新建配置' })).toBeVisible();
+  test('should display credential group page', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: '凭证分组管理' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '新建凭证分组' })).toBeVisible();
   });
 
-  test('should create, edit and delete a config', async ({ page }) => {
-    // 1. 点击新建配置
-    await page.getByRole('button', { name: '新建配置' }).click();
+  test('should create, edit and delete a credential group', async ({ page }) => {
+    // 1. 点击新建
+    await page.getByRole('button', { name: '新建凭证分组' }).click();
 
     // 2. 填写表单
     await page.getByPlaceholder('如 deepseek-cred-1').fill(TEST_CREDENTIAL);
@@ -39,15 +39,12 @@ test.describe('快速配置', () => {
     await page.getByRole('button', { name: '保存' }).click();
 
     // 等待保存成功提示
-    await expect(page.getByText('配置创建成功')).toBeVisible({ timeout: 15000 });
-
-    // 等待列表加载完成
+    await expect(page.getByText('凭证分组创建成功')).toBeVisible({ timeout: 15000 });
     await page.waitForLoadState('networkidle');
 
-    // 4. 验证列表中出现新配置
+    // 4. 验证列表中出现新分组
     await expect(page.getByText(TEST_GROUP_NAME)).toBeVisible({ timeout: 10000 });
 
-    // 验证模型 tag 存在于目标行内
     const row = page.locator('tr', { hasText: TEST_GROUP_NAME });
     await expect(row.getByText('deepseek-chat')).toBeVisible();
     await expect(row.getByText('gpt-4o')).toBeVisible();
@@ -67,7 +64,7 @@ test.describe('快速配置', () => {
     await page.getByRole('button', { name: '保存' }).click();
 
     // 等待更新成功提示
-    await expect(page.getByText('配置更新成功')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('凭证分组更新成功')).toBeVisible({ timeout: 15000 });
     await page.waitForLoadState('networkidle');
 
     // 8. 验证更新成功
@@ -81,7 +78,7 @@ test.describe('快速配置', () => {
     // 10. 确认删除
     await page.getByRole('button', { name: '删除' }).last().click();
 
-    // 11. 验证配置已删除（限定表格行，避免匹配弹窗中的文本）
+    // 11. 验证已删除
     await expect(page.locator('tr', { hasText: UPDATED_GROUP_NAME })).not.toBeVisible({ timeout: 10000 });
   });
 });

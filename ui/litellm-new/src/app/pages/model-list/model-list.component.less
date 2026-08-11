@@ -1,0 +1,51 @@
+.model-list-page {
+  .page-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 16px;
+
+    .header-btn-item {
+      margin-bottom: 0;
+
+      ::ng-deep .ant-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+    }
+  }
+
+  .page-title {
+    font-size: 20px;
+    font-weight: 500;
+    margin: 0;
+  }
+
+  .page-hint {
+    color: #999;
+    font-size: 13px;
+  }
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.modal-form {
+  ::ng-deep .ant-form-item {
+    display: flex;
+  }
+  ::ng-deep .ant-form-item-label {
+    flex: 0 0 100px;
+    text-align: left;
+    padding-right: 8px;
+  }
+  ::ng-deep .ant-form-item-control {
+    flex: 1;
+    min-width: 0;
+  }
+}

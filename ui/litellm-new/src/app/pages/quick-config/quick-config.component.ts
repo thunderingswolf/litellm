@@ -1,8 +1,10 @@
 import { Component, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { CredentialService } from '../../core/services/credential.service';
 import { TeamService } from '../../core/services/team.service';
 import { KeyService } from '../../core/services/key.service';
+import { ModelService } from '../../core/services/model.service';
 import { Credential, Team, KeyItem } from '../../core/models/api.types';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -72,12 +74,15 @@ export class QuickConfigComponent implements OnInit {
   editingTeamId: string | null = null;
   editingCredentialName: string | null = null;
   builtinModels = BUILTIN_MODELS;
+  keyModalVisible = false;
+  generatedKey = '';
 
   constructor(
     private fb: FormBuilder,
     private credentialService: CredentialService,
     private teamService: TeamService,
     private keyService: KeyService,
+    private modelService: ModelService,
     private message: NzMessageService,
     private modal: NzModalService
   ) {
@@ -170,6 +175,11 @@ export class QuickConfigComponent implements OnInit {
     this.configForm.reset();
   }
 
+  closeKeyModal(): void {
+    this.keyModalVisible = false;
+    this.generatedKey = '';
+  }
+
   onSubmit(): void {
     if (this.configForm.invalid) return;
     this.submitting = true;
@@ -190,40 +200,61 @@ export class QuickConfigComponent implements OnInit {
       credential_info: { custom_llm_provider: 'openai' }
     }).subscribe({
       next: () => {
-        this.teamService.create({
-          team_alias: v.teamName,
-          models: v.models,
-          metadata: {
-            model_config: {
-              defaultconfig: {
-                openai: {
-                  litellm_credentials: v.credentialName
+        const deploymentObservables = v.models.map((model: string) =>
+          this.modelService.create({
+            model_name: model,
+            litellm_params: {
+              model: model,
+              api_base: 'https://api.example.com',
+              api_key: 'sk-placeholder',
+              custom_llm_provider: 'openai'
+            }
+          })
+        );
+
+        forkJoin(deploymentObservables).subscribe({
+          next: () => {
+            this.teamService.create({
+              team_alias: v.teamName,
+              models: v.models,
+              metadata: {
+                model_config: {
+                  defaultconfig: {
+                    openai: {
+                      litellm_credentials: v.credentialName
+                    }
+                  }
                 }
               }
-            }
-          }
-        }).subscribe({
-          next: (team) => {
-            this.keyService.generate({
-              team_id: team.team_id,
-              key_alias: `${v.teamName}-key`,
-              models: v.models
             }).subscribe({
-              next: () => {
-                this.submitting = false;
-                this.message.success('配置创建成功');
-                this.closeModal();
-                this.loadAll();
+              next: (team) => {
+                this.keyService.generate({
+                  team_id: team.team_id,
+                  key_alias: `${v.teamName}-key`,
+                  models: v.models
+                }).subscribe({
+                  next: (res) => {
+                    this.submitting = false;
+                    this.generatedKey = res.key;
+                    this.keyModalVisible = true;
+                    this.closeModal();
+                    this.loadAll();
+                  },
+                  error: (err) => {
+                    this.submitting = false;
+                    this.message.error('密钥生成失败: ' + (err?.error?.detail || err.message));
+                  }
+                });
               },
               error: (err) => {
                 this.submitting = false;
-                this.message.error('密钥生成失败: ' + (err?.error?.detail || err.message));
+                this.message.error('分组创建失败: ' + (err?.error?.detail || err.message));
               }
             });
           },
           error: (err) => {
             this.submitting = false;
-            this.message.error('分组创建失败: ' + (err?.error?.detail || err.message));
+            this.message.error('模型部署创建失败: ' + (err?.error?.detail || err.message));
           }
         });
       },
@@ -321,8 +352,14 @@ export class QuickConfigComponent implements OnInit {
                 doDeleteCredential();
               },
               error: (err) => {
+                const status = err?.status;
+                const detail = err?.error?.detail || err.message || '';
+                if (status === 404 || String(detail).includes('No keys found')) {
+                  doDeleteCredential();
+                  return;
+                }
                 this.loading = false;
-                this.message.error('删除密钥失败: ' + (err?.error?.detail || err.message));
+                this.message.error('删除密钥失败: ' + detail);
               }
             });
           } else {

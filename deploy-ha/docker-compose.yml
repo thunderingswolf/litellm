@@ -17,7 +17,7 @@ services:
       - "litellm-newui.internal:172.19.0.201"
 
   litellm:
-    image: docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260810-1
+    image: docker.tsaas.tdev/tschub/berriai/litellm:main-stable-260811
     volumes:
      - ./proxy_server_config.yaml:/app/config.yaml
     command:
@@ -45,7 +45,7 @@ services:
       start_period: 40s
 
   db:
-    image: docker.tsaas.tdev/tschub/postgres:16.3.3-20250801
+    image: docker.tsaas.tdev/tschub/postgres:16
     restart: always
     container_name: litellm_db
     environment:
@@ -62,7 +62,7 @@ services:
       retries: 10
 
   litellm-newui:
-    image: docker.tsaas.tdev/tschub/berriai/litellm-newui:main-stable-260810-1
+    image: docker.tsaas.tdev/tschub/berriai/litellm-newui:main-stable-260811
     container_name: litellm_newui
     networks:
       default:

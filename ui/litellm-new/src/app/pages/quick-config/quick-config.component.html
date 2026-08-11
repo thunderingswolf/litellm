@@ -12,9 +12,9 @@
         <tr>
           <th>凭证名称</th>
           <th>分组名称</th>
-          <th>模型</th>
-          <th>API Base</th>
-          <th style="width: 140px;">操作</th>
+          <th>模型范围</th>
+          <th>Base Url</th>
+          <th style="width: 240px;">操作</th>
         </tr>
       </thead>
       <tbody>
@@ -38,9 +38,9 @@
     </nz-table>
   </nz-card>
 
-  <nz-modal [(nzVisible)]="modalVisible" [nzTitle]="modalTitle" (nzOnCancel)="closeModal()" [nzFooter]="null">
+  <nz-modal [(nzVisible)]="modalVisible" [nzTitle]="modalTitle" (nzOnCancel)="closeModal()" [nzFooter]="null" [nzWidth]="720">
     <ng-container *nzModalContent>
-      <form nz-form [formGroup]="configForm" (ngSubmit)="onSubmit()">
+      <form nz-form class="modal-form" [formGroup]="configForm" (ngSubmit)="onSubmit()">
         <div nz-row [nzGutter]="[24, 16]">
           <div nz-col [nzSpan]="12">
             <nz-form-item>
@@ -52,8 +52,8 @@
           </div>
           <div nz-col [nzSpan]="12">
             <nz-form-item>
-              <nz-form-label nzRequired>API Base</nz-form-label>
-              <nz-form-control nzErrorTip="请输入API Base地址">
+              <nz-form-label nzRequired>Base Url</nz-form-label>
+              <nz-form-control nzErrorTip="请输入Base Url地址">
                 <input nz-input formControlName="apiBase" placeholder="如 https://api.deepseek.com" />
               </nz-form-control>
             </nz-form-item>
@@ -76,7 +76,7 @@
           </div>
           <div nz-col [nzSpan]="24">
             <nz-form-item>
-              <nz-form-label nzRequired>模型</nz-form-label>
+              <nz-form-label nzRequired>模型范围</nz-form-label>
               <nz-form-control nzErrorTip="请至少选择一个模型">
                 <nz-select formControlName="models" nzMode="multiple" nzPlaceHolder="请选择模型" style="width: 100%;">
                   <nz-option *ngFor="let m of builtinModels" [nzLabel]="m" [nzValue]="m"></nz-option>
@@ -92,6 +92,18 @@
           </button>
         </div>
       </form>
+    </ng-container>
+  </nz-modal>
+
+  <nz-modal [(nzVisible)]="keyModalVisible" nzTitle="配置创建成功" [nzFooter]="null" [nzClosable]="false" [nzWidth]="520">
+    <ng-container *nzModalContent>
+      <p>您的访问密钥已生成，请立即复制保存（仅显示一次）：</p>
+      <div style="background:#f5f5f5;padding:12px;border-radius:4px;margin:12px 0;">
+        <code style="word-break:break-all;">{{ generatedKey }}</code>
+      </div>
+      <div style="text-align:right;">
+        <button nz-button nzType="primary" (click)="closeKeyModal()">我已复制</button>
+      </div>
     </ng-container>
   </nz-modal>
 </div>
