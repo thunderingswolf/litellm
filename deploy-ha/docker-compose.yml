@@ -62,7 +62,7 @@ services:
       retries: 10
 
   litellm-newui:
-    image: docker.tsaas.tdev/tschub/berriai/litellm-newui:main-stable-260811
+    image: docker.tsaas.tdev/tschub/berriai/litellm-newui:main-stable-260811-2
     container_name: litellm_newui
     networks:
       default:

@@ -99,15 +99,15 @@
       <thead>
         <tr>
           <th nzWidth="160px">请求时间</th>
+          <th nzWidth="110px">内部Key名称</th>
+          <th nzWidth="110px">源IP</th>
+          <th nzWidth="110px">外部Key所属团队</th>
           <th nzWidth="70px">类型</th>
           <th nzWidth="80px">状态</th>
           <th nzWidth="130px">请求ID</th>
           <th nzWidth="140px">模型</th>
           <th nzWidth="110px">Tokens消耗</th>
           <th nzWidth="90px">耗时(s)</th>
-          <th nzWidth="110px">外部Key所属团队</th>
-          <th nzWidth="110px">Key名称</th>
-          <th nzWidth="110px">源IP</th>
           <th nzWidth="140px">标签</th>
           <th nzWidth="100px">操作</th>
         </tr>
@@ -115,6 +115,9 @@
       <tbody>
         <tr *ngFor="let log of table.data">
           <td>{{ log.startTime | date:'yyyy-MM-dd HH:mm:ss' }}</td>
+          <td>{{ log.metadata?.['user_api_key_alias'] || '-' }}</td>
+          <td>{{ log.requester_ip_address || '-' }}</td>
+          <td>{{ log.metadata?.['user_api_key_team_alias'] || log.team_id || '-' }}</td>
           <td>
             <nz-tag [nzColor]="getCallTypeLabel(log.call_type) === 'LLM' ? 'blue' : (getCallTypeLabel(log.call_type) === 'Agent' ? 'purple' : 'cyan')">
               {{ getCallTypeLabel(log.call_type) }}
@@ -129,9 +132,6 @@
           <td>{{ log.model }}</td>
           <td>{{ log.total_tokens || 0 }} ({{ log.prompt_tokens || 0 }}+{{ log.completion_tokens || 0 }})</td>
           <td>{{ log.request_duration_ms ? ((log.request_duration_ms / 1000) | number:'1.2') : '-' }}</td>
-          <td>{{ log.metadata?.['user_api_key_team_alias'] || log.team_id || '-' }}</td>
-          <td>{{ log.metadata?.['user_api_key_alias'] || '-' }}</td>
-          <td>{{ log.requester_ip_address || '-' }}</td>
           <td>{{ formatTags(log.request_tags) }}</td>
           <td>
             <button nz-button nzType="link" nzSize="small" (click)="showDetail(log)">
